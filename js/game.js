@@ -2,10 +2,15 @@ import { cloneLevel, LEVELS } from "./levels.js";
 
 const STEP = 1 / 60;
 const GRAVITY = 2500;
-const JUMP_V = -860;
-const DOUBLE_V = -760;
+const JUMP_V = -1040;
+const TAP_JUMP = -960;
+const DOUBLE_V = -920;
 const MAX_FALL = 1200;
 const MOVE = 310;
+const WEAPONS = {
+  pistol: { name: "Пістолет", magSize: 12, reserve: 60, cooldown: 0.2, reload: 1.0, speed: 820, kick: 52 },
+  rifle: { name: "Автомат", magSize: 30, reserve: 150, cooldown: 0.085, reload: 1.4, speed: 940, kick: 26 }
+};
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -37,6 +42,9 @@ export class Game {
     this.decals = [];
     this.floaters = [];
     this.fireballs = [];
+    this.bullets = [];
+    this.shells = [];
+    this.loadout = { weapon: null, mag: 0, reserve: 0, magSize: 0 };
     this.player = null;
     this.enemies = [];
     this.boss = null;
@@ -70,12 +78,15 @@ export class Game {
     this.decals = [];
     this.floaters = [];
     this.fireballs = [];
+    this.bullets = [];
+    this.shells = [];
     this.respawnTimer = 0;
     this.won = false;
     if (!keepScore) {
       this.score = 0;
       this.coins = 0;
       this.lives = 3;
+      this.loadout = { weapon: null, mag: 0, reserve: 0, magSize: 0 };
     }
     this.checkpoint = { x: this.level.spawn.x, y: this.level.spawn.y };
     this.spawnPlayer();
@@ -101,10 +112,21 @@ export class Game {
       dash: 0, dashCd: 0, fireCd: 0,
       invuln: 0.2, hurt: 0,
       squash: 1, stretch: 1,
-      run: 0, alive: true, deadTimer: 0,
+      run: 0, anim: 0, alive: true, deadTimer: 0,
       onIce: false, riding: null,
-      prevBottom: s.y + 44
+      prevBottom: s.y + 44,
+      weapon: this.loadout.weapon,
+      mag: this.loadout.mag,
+      reserve: this.loadout.reserve,
+      magSize: this.loadout.magSize,
+      reloadT: 0, reloadDur: 0, shootCd: 0, muzzle: 0, recoil: 0
     };
+  }
+
+  syncLoadout() {
+    const p = this.player;
+    if (!p) return;
+    this.loadout = { weapon: p.weapon, mag: p.mag, reserve: p.reserve, magSize: p.magSize };
   }
 
   makeEnemy(e, i) {
@@ -216,6 +238,8 @@ export class Game {
     this.updateEnemies(dt);
     this.updateBoss(dt);
     this.updateFireballs(dt);
+    this.updateBullets(dt);
+    this.updateShells(dt);
     this.updatePickups(dt);
     this.updateHazards();
     this.updateGibs(dt);
@@ -276,9 +300,11 @@ export class Game {
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.fireCd = Math.max(0, p.fireCd - dt);
     p.dash = Math.max(0, p.dash - dt);
-    p.coyote = p.onGround ? 0.1 : Math.max(0, p.coyote - dt);
+    p.coyote = p.onGround ? 0.12 : Math.max(0, p.coyote - dt);
     p.jumpBuf = Math.max(0, p.jumpBuf - dt);
-    if (input.consumeJump()) p.jumpBuf = 0.12;
+    if (input.consumeJump()) p.jumpBuf = 0.16;
+    p.anim += dt * (p.onGround ? 7.2 + Math.abs(p.vx) * 0.018 : 5.4);
+    this.updateWeapon(dt, input);
 
     const axis = input.axis();
     if (axis) p.facing = axis;
@@ -293,21 +319,21 @@ export class Game {
       if (!axis && Math.abs(p.vx) < 8) p.vx = 0;
     }
 
-    if (input.consumeAction()) this.doAction();
-
-    if (p.jumpBuf > 0 && (p.coyote > 0 || p.jumps < p.maxJumps)) {
-      const air = p.coyote <= 0 && !p.onGround;
+    const grounded = p.onGround || p.coyote > 0;
+    if (p.jumpBuf > 0 && (grounded || p.jumps < p.maxJumps)) {
+      const air = !grounded;
       p.vy = air ? DOUBLE_V : JUMP_V;
       p.onGround = false;
       p.coyote = 0;
       p.jumpBuf = 0;
       p.jumps = air ? p.jumps + 1 : 1;
-      p.stretch = 1.22;
-      p.squash = 0.82;
+      p.riding = null;
+      p.stretch = 1.18;
+      p.squash = 0.86;
       this.burst(p.x + p.w / 2, p.y + p.h, 8, "#fff6", 80);
       if (air) this.audio.doubleJump(); else this.audio.jump();
     }
-    if (!input.jumpHeld() && p.vy < -340) p.vy = -340;
+    if (!input.jumpHeld() && p.vy < TAP_JUMP) p.vy = TAP_JUMP;
 
     p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
     p.prevBottom = p.y + p.h;
@@ -319,12 +345,15 @@ export class Game {
       p.y += p.riding.dy || 0;
     }
 
+    const landed = p.onGround;
     p.onGround = false;
     p.onIce = false;
     this.landCheck(p);
+    if (!p.onGround && landed && p.vy >= 0) this.landCheck(p);
 
     if (p.onGround) {
       p.jumps = 0;
+      p.coyote = 0.12;
       if (p.vy >= 0 && p.prevBottom < p.y + p.h - 8) {
         p.squash = 0.72;
         p.stretch = 1.22;
@@ -343,26 +372,128 @@ export class Game {
     if (p.y > this.level.killY) this.killPlayer("fall");
   }
 
-  doAction() {
+  updateWeapon(dt, input) {
     const p = this.player;
-    if (!p?.alive) return;
-    if (p.fire && p.fireCd <= 0) {
-      p.fireCd = 0.28;
-      this.fireballs.push({
-        x: p.x + (p.facing > 0 ? p.w : -10), y: p.y + 16,
-        w: 14, h: 14, vx: p.facing * 460, vy: -40, life: 1.3
-      });
-      this.audio.fire();
-      this.burst(p.x + p.w / 2, p.y + 18, 6, "#ffb703", 90);
-    } else if (p.dashCd <= 0) {
-      p.dash = 0.16;
-      p.dashCd = p.dashPower ? 0.45 : 0.7;
-      p.vx = p.facing * (p.dashPower ? 680 : 560);
-      p.vy *= 0.3;
-      p.invuln = Math.max(p.invuln, 0.16);
-      this.audio.dash();
-      this.trauma = Math.min(1, this.trauma + 0.18);
+    p.shootCd = Math.max(0, p.shootCd - dt);
+    p.muzzle = Math.max(0, p.muzzle - dt);
+    p.recoil = Math.max(0, p.recoil - dt);
+    const reloadPressed = input.consumeReload();
+    const shootPressed = input.consumeAction();
+    if (p.reloadT > 0) {
+      p.reloadT -= dt;
+      if (p.reloadT <= 0) this.finishReload();
+      return;
     }
+    if (reloadPressed) this.startReload();
+    if (p.reloadT > 0) return;
+    if (!p.weapon) {
+      if (shootPressed) this.audio.empty();
+      return;
+    }
+    const rifle = p.weapon === "rifle";
+    const wantsShot = rifle ? input.actionHeld() : shootPressed;
+    if (!wantsShot) return;
+    if (p.mag <= 0) {
+      if (p.reserve > 0) this.startReload();
+      else if (shootPressed) this.audio.empty();
+      return;
+    }
+    if (p.shootCd > 0) return;
+    this.fireWeapon();
+  }
+
+  startReload() {
+    const p = this.player;
+    if (!p?.weapon || p.reloadT > 0) return;
+    if (p.mag >= p.magSize || p.reserve <= 0) return;
+    const spec = WEAPONS[p.weapon];
+    p.reloadDur = spec.reload;
+    p.reloadT = spec.reload;
+    this.audio.reload(p.weapon);
+    this.emit("hud");
+  }
+
+  finishReload() {
+    const p = this.player;
+    if (!p?.weapon) return;
+    const need = p.magSize - p.mag;
+    const take = Math.min(need, p.reserve);
+    p.mag += take;
+    p.reserve -= take;
+    p.reloadT = 0;
+    p.reloadDur = 0;
+    this.audio.reloadDone(p.weapon);
+    this.syncLoadout();
+    this.emit("hud");
+  }
+
+  fireWeapon() {
+    const p = this.player;
+    const spec = WEAPONS[p.weapon];
+    if (!spec) return;
+    p.mag -= 1;
+    p.shootCd = spec.cooldown;
+    p.muzzle = 0.07;
+    p.recoil = p.weapon === "rifle" ? 0.07 : 0.11;
+    p.vx -= p.facing * spec.kick;
+    const muzzleX = p.x + (p.facing > 0 ? p.w + 16 : -16);
+    const muzzleY = p.y + 18 - p.recoil * 8;
+    this.bullets.push({
+      x: muzzleX, y: muzzleY, w: p.weapon === "rifle" ? 18 : 13, h: 3,
+      prevX: muzzleX, prevY: muzzleY,
+      vx: p.facing * spec.speed,
+      vy: (Math.random() - 0.5) * (p.weapon === "rifle" ? 26 : 6),
+      life: 0.72, facing: p.facing, rifle: p.weapon === "rifle"
+    });
+    this.shells.push({
+      x: p.x + p.w / 2 - p.facing * 4,
+      y: p.y + 16,
+      vx: -p.facing * (90 + Math.random() * 70),
+      vy: -180 - Math.random() * 70,
+      rot: Math.random() * 3,
+      vr: (Math.random() - 0.5) * 20,
+      life: 1.7
+    });
+    this.trauma = Math.min(1.1, this.trauma + (p.weapon === "rifle" ? 0.07 : 0.13));
+    this.burst(muzzleX, muzzleY, 5, "#ffe08a", 70);
+    if (p.weapon === "rifle") this.audio.rifle(); else this.audio.pistol();
+    this.syncLoadout();
+    this.emit("hud");
+    if (p.mag <= 0 && p.reserve > 0) this.startReload();
+  }
+
+  equipWeapon(type) {
+    const spec = WEAPONS[type];
+    const p = this.player;
+    if (!spec || !p) return;
+    p.weapon = type;
+    p.magSize = spec.magSize;
+    p.mag = spec.magSize;
+    p.reserve = spec.reserve;
+    p.reloadT = 0;
+    p.reloadDur = 0;
+    this.syncLoadout();
+    this.toastAt(p.x, p.y, spec.name + "!");
+    this.audio.pickupGun();
+    this.emit("hud");
+  }
+
+  addAmmo() {
+    const p = this.player;
+    if (!p) return;
+    if (!p.weapon) {
+      this.equipWeapon("pistol");
+      p.reserve = 24;
+      this.syncLoadout();
+      return;
+    }
+    const cap = WEAPONS[p.weapon].reserve;
+    const add = p.weapon === "rifle" ? 60 : 24;
+    p.reserve = Math.min(cap, p.reserve + add);
+    this.syncLoadout();
+    this.toastAt(p.x, p.y, "Набої +" + add);
+    this.audio.pickupGun();
+    this.emit("hud");
   }
 
   moveActor(a, dt, isPlayer) {
@@ -402,7 +533,9 @@ export class Game {
       for (const s of this.level.platforms) {
         if (!s.oneWay) continue;
         const feet = a.y + a.h;
-        if (a.x + a.w > s.x + 4 && a.x < s.x + s.w - 4 && a.prevBottom <= s.y + 8 && feet >= s.y && feet <= s.y + 18) {
+        const crossed = a.prevBottom <= s.y + 10 && feet >= s.y - 2;
+        const overlap = a.x + a.w > s.x + 1 && a.x < s.x + s.w - 1;
+        if (overlap && crossed) {
           a.y = s.y - a.h;
           a.vy = 0;
           if (isPlayer) {
@@ -416,11 +549,17 @@ export class Game {
   }
 
   landCheck(p) {
-    for (const s of this.level.platforms) {
-      if (!s.solid) continue;
-      if (Math.abs((p.y + p.h) - s.y) < 1.5 && p.x + p.w > s.x && p.x < s.x + s.w) {
+    const feet = p.y + p.h;
+    const stands = [...this.level.platforms, ...this.level.blocks];
+    for (const s of stands) {
+      const overlap = p.x + p.w > s.x + 1 && p.x < s.x + s.w - 1;
+      if (!overlap) continue;
+      if (Math.abs(feet - s.y) <= 3.5 && p.vy >= -20) {
+        p.y = s.y - p.h;
+        if (p.vy > 0) p.vy = 0;
         p.onGround = true;
         p.onIce = s.type === "ice";
+        if (s.oneWay || s.move) p.riding = s;
       }
     }
     for (const sp of this.level.springs) {
@@ -629,6 +768,12 @@ export class Game {
         }
       }
     }
+    for (const shot of this.bullets) {
+      if (shot.life > 0 && aabb(shot, b) && b.vulnerable) {
+        shot.life = 0;
+        this.damageBoss();
+      }
+    }
   }
 
   damageBoss() {
@@ -684,9 +829,65 @@ export class Game {
     this.fireballs = this.fireballs.filter((f) => f.life > 0 && f.y < 820);
   }
 
+  updateBullets(dt) {
+    for (const b of this.bullets) {
+      b.life -= dt;
+      b.prevX = b.x;
+      b.prevY = b.y;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      const box = { x: b.x, y: b.y - 2, w: b.w, h: 5 };
+      for (const s of this.solids()) {
+        if (aabb(box, s)) { b.life = 0; this.burst(b.x, b.y, 4, "#ffe7a8", 50); }
+      }
+      for (const e of this.enemies) {
+        if (e.alive && aabb(box, e)) {
+          b.life = 0;
+          this.killEnemy(e, "shot");
+        }
+      }
+    }
+    this.bullets = this.bullets.filter((b) => b.life > 0 && b.x > -40 && b.x < (this.level?.width || 8000) + 40);
+  }
+
+  updateShells(dt) {
+    for (const s of this.shells) {
+      s.life -= dt;
+      s.vy += 1800 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.rot += s.vr * dt;
+      for (const plat of this.level.platforms) {
+        if (s.vy > 0 && s.x > plat.x && s.x < plat.x + plat.w && s.y > plat.y && s.y < plat.y + 14) {
+          s.y = plat.y;
+          s.vy *= -0.42;
+          s.vx *= 0.72;
+          s.vr *= 0.6;
+        }
+      }
+    }
+    this.shells = this.shells.filter((s) => s.life > 0 && s.y < 860);
+  }
+
   updatePickups(dt) {
     const p = this.player;
     if (!p?.alive) return;
+    for (const gun of this.level.weapons || []) {
+      if (gun.taken) continue;
+      gun.bob += dt * 3.2;
+      if (aabb(p, { x: gun.x - 16, y: gun.y - 16, w: 32, h: 32 })) {
+        gun.taken = true;
+        this.equipWeapon(gun.type);
+      }
+    }
+    for (const crate of this.level.ammo || []) {
+      if (crate.taken) continue;
+      crate.bob += dt * 3;
+      if (aabb(p, { x: crate.x - 14, y: crate.y - 14, w: 28, h: 28 })) {
+        crate.taken = true;
+        this.addAmmo();
+      }
+    }
     for (const c of this.level.coins) {
       if (c.taken) continue;
       c.bob += dt * 4;
@@ -934,10 +1135,17 @@ export class Game {
       lives: this.lives,
       coins: this.coins,
       score: this.score,
-      player: this.player ? { x: this.player.x, y: this.player.y, alive: this.player.alive, vx: this.player.vx } : null,
+      player: this.player ? {
+        x: this.player.x, y: this.player.y, alive: this.player.alive, vx: this.player.vx,
+        onGround: this.player.onGround, jumps: this.player.jumps,
+        weapon: this.player.weapon, mag: this.player.mag, reserve: this.player.reserve,
+        reloadT: this.player.reloadT
+      } : null,
       enemies: this.enemies.filter((e) => e.alive).length,
       gibs: this.gibs.length,
       decals: this.decals.length,
+      bullets: this.bullets.length,
+      shells: this.shells.length,
       bossHp: this.boss?.hp ?? null
     };
   }

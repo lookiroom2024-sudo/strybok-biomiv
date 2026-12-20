@@ -2,25 +2,33 @@ function haptic() {
   try { navigator.vibrate?.(12); } catch { /* vibration is optional */ }
 }
 
+const JUMP_KEYS = new Set([" ", "arrowup", "w"]);
+const SHOOT_KEYS = new Set(["shift", "x", "j", "f"]);
+
 export class Input {
   constructor() {
     this.keys = new Set();
-    this.touch = { left: false, right: false, jump: false, action: false };
+    this.touch = { left: false, right: false, jump: false, action: false, reload: false };
     this.jumpPressed = false;
     this.actionPressed = false;
+    this.reloadPressed = false;
     this.pausePressed = false;
     this.anyPressed = false;
     this.dpadPointer = null;
+    this.buttonPointers = { jump: null, action: null, reload: null };
     this.bind();
   }
 
   bind() {
     window.addEventListener("keydown", (e) => {
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"].includes(e.key)) e.preventDefault();
       const k = e.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "spacebar"].includes(k) || SHOOT_KEYS.has(k) || k === "r") {
+        e.preventDefault();
+      }
       if (!this.keys.has(k)) {
-        if (k === " " || k === "arrowup" || k === "w") this.jumpPressed = true;
-        if (k === "shift" || k === "x" || k === "j") this.actionPressed = true;
+        if (JUMP_KEYS.has(k)) this.jumpPressed = true;
+        if (SHOOT_KEYS.has(k)) this.actionPressed = true;
+        if (k === "r") this.reloadPressed = true;
         if (k === "escape" || k === "p") this.pausePressed = true;
         this.anyPressed = true;
       }
@@ -31,19 +39,24 @@ export class Input {
 
     this.bindDpad();
     this.bindButton("jump", (on) => {
-      if (on && !this.touch.jump) this.jumpPressed = true;
+      if (on) this.jumpPressed = true;
       this.touch.jump = on;
     });
     this.bindButton("action", (on) => {
-      if (on && !this.touch.action) this.actionPressed = true;
+      if (on) this.actionPressed = true;
       this.touch.action = on;
+    });
+    this.bindButton("reload", (on) => {
+      if (on) this.reloadPressed = true;
+      this.touch.reload = on;
     });
   }
 
   releaseAll() {
     this.keys.clear();
-    this.touch.left = this.touch.right = this.touch.jump = this.touch.action = false;
+    this.touch.left = this.touch.right = this.touch.jump = this.touch.action = this.touch.reload = false;
     this.dpadPointer = null;
+    this.buttonPointers.jump = this.buttonPointers.action = this.buttonPointers.reload = null;
     document.querySelectorAll(".pad.active").forEach((el) => el.classList.remove("active"));
   }
 
@@ -59,7 +72,9 @@ export class Input {
       zone.querySelector('[data-btn="right"]')?.classList.toggle("active", !left);
       this.anyPressed = true;
     };
-    const clear = () => {
+    const clear = (e) => {
+      if (this.dpadPointer !== e.pointerId) return;
+      e.preventDefault();
       this.touch.left = false;
       this.touch.right = false;
       this.dpadPointer = null;
@@ -77,13 +92,9 @@ export class Input {
       e.preventDefault();
       paint(e.clientX);
     });
-    const end = (e) => {
-      if (this.dpadPointer !== e.pointerId) return;
-      e.preventDefault();
-      clear();
-    };
-    zone.addEventListener("pointerup", end);
-    zone.addEventListener("pointercancel", end);
+    zone.addEventListener("pointerup", clear);
+    zone.addEventListener("pointercancel", clear);
+    zone.addEventListener("lostpointercapture", clear);
   }
 
   bindButton(name, apply) {
@@ -91,20 +102,25 @@ export class Input {
     if (!el) return;
     const down = (e) => {
       e.preventDefault();
+      e.stopPropagation();
+      this.buttonPointers[name] = e.pointerId;
       el.classList.add("active");
-      el.setPointerCapture?.(e.pointerId);
+      try { el.setPointerCapture?.(e.pointerId); } catch { /* capture is optional */ }
       apply(true);
       this.anyPressed = true;
       haptic();
     };
     const up = (e) => {
+      if (this.buttonPointers[name] != null && e.pointerId !== this.buttonPointers[name]) return;
       e.preventDefault();
+      this.buttonPointers[name] = null;
       el.classList.remove("active");
       apply(false);
     };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
   }
 
   axis() {
@@ -118,6 +134,10 @@ export class Input {
     return this.keys.has(" ") || this.keys.has("arrowup") || this.keys.has("w") || this.touch.jump;
   }
 
+  actionHeld() {
+    return this.touch.action || this.keys.has("shift") || this.keys.has("x") || this.keys.has("j") || this.keys.has("f");
+  }
+
   consumeJump() {
     const v = this.jumpPressed;
     this.jumpPressed = false;
@@ -127,6 +147,12 @@ export class Input {
   consumeAction() {
     const v = this.actionPressed;
     this.actionPressed = false;
+    return v;
+  }
+
+  consumeReload() {
+    const v = this.reloadPressed;
+    this.reloadPressed = false;
     return v;
   }
 

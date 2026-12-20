@@ -3,7 +3,7 @@
   --paper: #f7fbff;
   --gold: #ffd56a;
   --coral: #ff6b4a;
-  --glass: rgba(12, 24, 48, 0.42);
+  --glass: #10203a;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -54,11 +54,9 @@ html, body {
 
 .chip, .icon-btn, .power-chip, .boss-bar {
   background: var(--glass);
-  border: 1px solid rgba(255,255,255,0.22);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.38);
   border-radius: 999px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  box-shadow: 0 2px 0 rgba(0,0,0,0.28);
 }
 
 .chip {
@@ -73,10 +71,19 @@ html, body {
   font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  opacity: 0.75;
+  opacity: 0.9;
 }
 
 .chip span:last-child { font-weight: 800; font-size: 16px; }
+
+.weapon-chip { min-width: 108px; }
+.hud-ammo {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: #ffe08a;
+}
+.weapon-chip #hud-weapon { font-size: 14px; }
 
 .icon-btn {
   pointer-events: auto;
@@ -140,11 +147,9 @@ html, body {
   width: min(560px, 100%);
   padding: 28px 22px 22px;
   border-radius: 28px;
-  background: rgba(10, 22, 46, 0.72);
-  border: 1px solid rgba(255,255,255,0.2);
-  box-shadow: 0 24px 60px rgba(0,0,0,0.35);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: #0c1a32;
+  border: 1px solid rgba(255,255,255,0.28);
+  box-shadow: 0 10px 0 rgba(0,0,0,0.22);
   text-align: center;
 }
 
@@ -243,27 +248,23 @@ h2 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
   padding: 16px 14px;
   margin: 0 0 6px 4px;
   border-radius: 40px;
-  background: rgba(8, 16, 32, 0.16);
+  background: transparent;
 }
 
 .thumb-right {
   position: relative;
-  width: 214px;
-  height: 196px;
+  width: 228px;
+  height: 206px;
   margin: 0 2px 2px 0;
 }
 
 .pad {
-  border: 1px solid rgba(255,255,255,0.42);
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.08)),
-    rgba(16, 28, 52, 0.28);
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.08);
   color: white;
   font: inherit;
   font-weight: 800;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 10px 22px rgba(0,0,0,0.22);
+  box-shadow: none;
   touch-action: none;
   position: relative;
 }
@@ -279,6 +280,17 @@ h2 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
   height: 88px;
   border-radius: 28px;
   font-size: 28px;
+  opacity: 0.26;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.pad-dir.active {
+  opacity: 0.88;
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.7);
 }
 
 .pad-jump {
@@ -288,34 +300,54 @@ h2 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
   width: 112px;
   height: 112px;
   border-radius: 50%;
-  background:
-    linear-gradient(180deg, rgba(255, 224, 138, 0.55), rgba(255, 140, 32, 0.42)),
-    rgba(255, 160, 40, 0.28);
+  opacity: 0.92;
+  background: rgba(255, 176, 48, 0.82);
+  border: 1px solid rgba(255, 236, 180, 0.9);
+  color: #2a1800;
   font-size: 16px;
 }
 
 .pad-action {
   position: absolute;
-  right: 114px;
-  bottom: 98px;
-  width: 82px;
-  height: 82px;
+  right: 118px;
+  bottom: 104px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
+  opacity: 0.94;
+  background: rgba(232, 72, 52, 0.88);
+  border: 1px solid rgba(255, 210, 190, 0.9);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.pad-icon { font-size: 18px; line-height: 1; pointer-events: none; }
+
+.pad-reload {
+  position: absolute;
+  right: 124px;
+  bottom: 10px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  opacity: 0.7;
   background:
-    linear-gradient(180deg, rgba(255, 170, 140, 0.5), rgba(255, 80, 60, 0.36)),
-    rgba(255, 90, 60, 0.26);
-  font-size: 13px;
+    conic-gradient(rgba(255, 224, 138, 0.85) calc(var(--reload, 0) * 360deg), rgba(255,255,255,0.08) 0);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  font-size: 22px;
 }
 
 .pad-label { pointer-events: none; }
 
-.pad.active {
+.pad-jump.active, .pad-action.active, .pad-reload.active, .pad-reload.reloading {
+  opacity: 1;
   transform: scale(0.94);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,0.55),
-    0 0 0 4px rgba(255, 230, 160, 0.45),
-    0 0 22px rgba(255, 196, 80, 0.55);
-  filter: brightness(1.18);
+  filter: brightness(1.16);
+  box-shadow: 0 0 0 3px rgba(255, 230, 160, 0.35);
 }
 
 .title-card {
@@ -361,16 +393,25 @@ h2 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
   .chip span:last-child { font-size: 14px; }
   .icon-btn { padding: 8px 10px; font-size: 13px; }
   .pad-dir { width: 78px; height: 78px; }
-  .thumb-right { width: 196px; height: 184px; }
+  .thumb-right { width: 210px; height: 196px; }
   .pad-jump { width: 102px; height: 102px; }
-  .pad-action { width: 74px; height: 74px; right: 108px; bottom: 92px; }
+  .pad-action { width: 76px; height: 76px; right: 108px; bottom: 98px; }
+  .pad-reload { width: 52px; height: 52px; right: 112px; bottom: 8px; font-size: 20px; }
   .hint { display: none; }
 }
 
 @media (orientation: portrait) {
-  .hud-left { max-width: 72vw; }
-  .power-chip { top: 108px; }
-  .boss-bar { top: 108px; }
+  .hud { gap: 4px; }
+  .hud-left, .hud-right { flex-wrap: nowrap; gap: 4px; max-width: none; }
+  .chip { min-width: 0; padding: 4px 7px 5px; }
+  .chip-label { font-size: 8px; letter-spacing: 0.04em; }
+  .chip span:last-child { font-size: 12px; }
+  .weapon-chip { min-width: 0; }
+  .weapon-chip #hud-weapon { font-size: 11px; }
+  .hud-ammo { font-size: 11px; }
+  .icon-btn { padding: 7px 8px; font-size: 12px; }
+  .power-chip { top: 52px; }
+  .boss-bar { top: 52px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -388,7 +429,9 @@ h2 { font-size: clamp(28px, 6vw, 42px); margin-bottom: 8px; }
   }
   .thumb-left { padding: 10px; margin-bottom: 2px; }
   .pad-dir { width: 68px; height: 68px; font-size: 22px; border-radius: 22px; }
-  .thumb-right { width: 176px; height: 148px; }
+  .thumb-right { width: 188px; height: 156px; }
   .pad-jump { width: 86px; height: 86px; font-size: 13px; }
-  .pad-action { width: 64px; height: 64px; right: 90px; bottom: 72px; font-size: 11px; }
+  .pad-action { width: 64px; height: 64px; right: 92px; bottom: 78px; font-size: 10px; }
+  .pad-reload { width: 46px; height: 46px; right: 96px; bottom: 6px; font-size: 18px; }
+  .weapon-chip { min-width: 92px; }
 }

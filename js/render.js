@@ -68,6 +68,8 @@ export function drawFrame(ctx, game, cssW, cssH, dpr) {
   game.setView(viewW, viewH);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, cssW, cssH);
 
   const biome = game.level?.biome || "day";
@@ -97,8 +99,10 @@ export function drawFrame(ctx, game, cssW, cssH, dpr) {
     drawEnemies(ctx, game);
     if (game.boss?.alive) drawBoss(ctx, game);
     if (game.player?.alive) drawHero(ctx, game);
+    drawShells(ctx, game);
     drawGibs(ctx, game);
     drawFireballs(ctx, game);
+    drawBullets(ctx, game);
     drawParticles(ctx, game);
     drawFloaters(ctx, game);
     drawGoal(ctx, game);
@@ -108,7 +112,7 @@ export function drawFrame(ctx, game, cssW, cssH, dpr) {
   ctx.restore();
   endInterp(restore);
 
-  drawAtmosphere(ctx, cssW, cssH, biome, game.time);
+  drawAtmosphere(ctx, cssW, cssH, biome);
   if (game.flash > 0) {
     ctx.fillStyle = `rgba(255,230,210,${game.flash * 0.35})`;
     ctx.fillRect(0, 0, cssW, cssH);
@@ -126,38 +130,29 @@ function drawSky(ctx, w, h, biome, time, camX) {
     g.addColorStop(0.45, "#6ea0c8");
     g.addColorStop(1, "#e7f4ff");
   } else if (biome === "lava") {
-    g.addColorStop(0, "#2a0708");
-    g.addColorStop(0.5, "#8a220f");
-    g.addColorStop(1, "#ff7a2a");
+    g.addColorStop(0, "#3a0c0c");
+    g.addColorStop(0.55, "#9a2c16");
+    g.addColorStop(1, "#e85a28");
   } else {
-    g.addColorStop(0, "#2f8dff");
-    g.addColorStop(0.5, "#8fd4ff");
-    g.addColorStop(1, "#ffe2a0");
+    g.addColorStop(0, "#3aa4ff");
+    g.addColorStop(0.55, "#7ecfff");
+    g.addColorStop(1, "#d7f4ff");
   }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
   if (biome === "day" || biome === "menu") {
-    const sx = w * 0.78, sy = h * 0.18;
-    const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 160);
-    glow.addColorStop(0, "rgba(255,244,190,0.95)");
-    glow.addColorStop(0.25, "rgba(255,210,90,0.45)");
-    glow.addColorStop(1, "rgba(255,200,80,0)");
+    const sx = w * 0.78, sy = h * 0.16;
+    const glow = ctx.createRadialGradient(sx, sy, 10, sx, sy, 46);
+    glow.addColorStop(0, "rgba(255, 248, 210, 0.9)");
+    glow.addColorStop(1, "rgba(255, 220, 120, 0)");
     ctx.fillStyle = glow;
-    ctx.beginPath(); ctx.arc(sx, sy, 160, 0, Math.PI * 2); ctx.fill();
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(time * 0.05);
-    ctx.fillStyle = "rgba(255,236,170,0.12)";
-    for (let i = 0; i < 8; i++) {
-      ctx.rotate(Math.PI / 4);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(18, 220);
-      ctx.lineTo(-18, 220);
-      ctx.fill();
-    }
-    ctx.restore();
+    ctx.beginPath(); ctx.arc(sx, sy, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff4c4";
+    ctx.beginPath(); ctx.arc(sx, sy, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#f0c14a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   if (biome === "night") {
@@ -171,13 +166,16 @@ function drawSky(ctx, w, h, biome, time, camX) {
     }
     ctx.globalAlpha = 1;
     const mx = w * 0.78, my = h * 0.16;
-    const mg = ctx.createRadialGradient(mx, my, 6, mx, my, 70);
-    mg.addColorStop(0, "rgba(255,250,230,0.95)");
+    const mg = ctx.createRadialGradient(mx, my, 8, mx, my, 36);
+    mg.addColorStop(0, "rgba(255,250,230,0.7)");
     mg.addColorStop(1, "rgba(180,200,255,0)");
     ctx.fillStyle = mg;
-    ctx.beginPath(); ctx.arc(mx, my, 70, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#f4f0d8";
-    ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, my, 36, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f7f3dc";
+    ctx.beginPath(); ctx.arc(mx, my, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#d9d2b0";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     const shot = (time * 0.15) % 1;
     if (shot < 0.18) {
       ctx.strokeStyle = "rgba(255,255,255,0.8)";
@@ -196,8 +194,8 @@ function drawSky(ctx, w, h, biome, time, camX) {
         const y = 70 + i * 28 + Math.sin(x * 0.01 + time * 0.6 + i) * 18;
         if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = i === 1 ? "rgba(120,255,190,0.35)" : "rgba(140,180,255,0.28)";
-      ctx.lineWidth = 16;
+      ctx.strokeStyle = i === 1 ? "rgba(120,255,190,0.22)" : "rgba(140,180,255,0.16)";
+      ctx.lineWidth = 8;
       ctx.stroke();
     }
   }
@@ -207,9 +205,9 @@ function drawSky(ctx, w, h, biome, time, camX) {
 
 function drawHills(ctx, w, h, biome, camX, time) {
   const layers = [
-    { f: 0.12, amp: 46, y: h * 0.62, c: biome === "lava" ? "#4a120c" : biome === "night" ? "#16123a" : biome === "winter" ? "#9bb8d0" : "#7dcea0" },
-    { f: 0.28, amp: 34, y: h * 0.72, c: biome === "lava" ? "#6e1c10" : biome === "night" ? "#22184d" : biome === "winter" ? "#d5e7f5" : "#49a86a" },
-    { f: 0.48, amp: 22, y: h * 0.82, c: biome === "lava" ? "#3a0d08" : biome === "night" ? "#120e2c" : biome === "winter" ? "#f4fbff" : "#2f8a4e" }
+    { f: 0.12, amp: 28, y: h * 0.7, c: biome === "lava" ? "#7a3424" : biome === "night" ? "#2c2868" : biome === "winter" ? "#d5e6f2" : "#c8ebc8" },
+    { f: 0.28, amp: 20, y: h * 0.78, c: biome === "lava" ? "#8f3a22" : biome === "night" ? "#3a347c" : biome === "winter" ? "#eaf4fb" : "#a9ddb4" },
+    { f: 0.48, amp: 14, y: h * 0.86, c: biome === "lava" ? "#6a2418" : biome === "night" ? "#26204e" : biome === "winter" ? "#f7fcff" : "#7ec98c" }
   ];
   for (const layer of layers) {
     ctx.fillStyle = layer.c;
@@ -259,23 +257,29 @@ function drawWorldBack(ctx, game) {
     if (biome === "lava") drawBasalt(ctx, x + 60, 560);
   }
   if (biome === "day") {
-    for (let x = Math.floor(cam / 70) * 70; x < cam + game.view.w + 80; x += 70) {
-      drawFlower(ctx, x + 20, 558, game.time + x);
+    for (let x = Math.floor(cam / 140) * 140; x < cam + game.view.w + 80; x += 140) {
+      drawFlower(ctx, x + 28, 558, game.time + x);
     }
   }
 }
 
 function drawTree(ctx, x, ground, time, biome) {
   ctx.fillStyle = "#6b3e22";
+  ctx.strokeStyle = "#3d2414";
+  ctx.lineWidth = 1.5;
   ctx.fillRect(x - 6, ground - 70, 12, 70);
-  const sway = Math.sin(time * 1.4) * 4;
-  ctx.fillStyle = biome === "day" ? "#2f9a4e" : "#1d6b38";
+  ctx.strokeRect(x - 6, ground - 70, 12, 70);
+  const sway = Math.sin(time * 1.4) * 3;
+  ctx.fillStyle = biome === "day" ? "#34a854" : "#1d6b38";
   ctx.beginPath();
-  ctx.ellipse(x + sway, ground - 92, 34, 28, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + sway, ground - 92, 32, 26, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  ctx.strokeStyle = "#1d6b34";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
   ctx.beginPath();
-  ctx.ellipse(x + sway - 8, ground - 100, 12, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + sway - 8, ground - 100, 10, 6, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -358,18 +362,17 @@ function drawPlatforms(ctx, game) {
 
 function drawPlatformShape(ctx, p, time, biome) {
   const col = platformColors(p.type === "move" ? "move" : p.type);
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(p.x + p.w / 2, p.y + Math.min(p.h, 22) + 8, p.w * 0.46, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
   const g = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
   g.addColorStop(0, col.top);
-  g.addColorStop(0.35, col.mid);
+  g.addColorStop(0.42, col.mid);
   g.addColorStop(1, col.dark);
   ctx.fillStyle = g;
-  roundRect(ctx, p.x, p.y, p.w, Math.max(p.h, 16), 8);
+  roundRect(ctx, p.x, p.y, p.w, Math.max(p.h, 16), 7);
   ctx.fill();
+  ctx.strokeStyle = "#163024";
+  ctx.lineWidth = 2;
+  roundRect(ctx, p.x, p.y, p.w, Math.max(p.h, 16), 7);
+  ctx.stroke();
 
   ctx.fillStyle = col.lip;
   ctx.globalAlpha = 0.7;
@@ -389,20 +392,16 @@ function drawPlatformShape(ctx, p, time, biome) {
     dirt.addColorStop(1, col.dark);
     ctx.fillStyle = dirt;
     ctx.fillRect(p.x, p.y + 14, p.w, p.h - 14);
-    ctx.fillStyle = "rgba(0,0,0,0.12)";
-    for (let x = p.x + 18; x < p.x + p.w - 10; x += 46) {
-      ctx.beginPath();
-      ctx.ellipse(x, p.y + 48 + ((x / 7) % 18), 10, 5, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(p.x, p.y + 16, p.w, 2);
   }
   if (p.type === "grass") {
-    ctx.fillStyle = "#67c85a";
-    for (let x = p.x + 8; x < p.x + p.w - 6; x += 14) {
-      const h = 6 + Math.sin(time * 3 + x) * 2;
+    ctx.fillStyle = "#5fbf52";
+    for (let x = p.x + 10; x < p.x + p.w - 8; x += 22) {
+      const h = 4 + Math.sin(time * 3 + x) * 1;
       ctx.beginPath();
       ctx.moveTo(x, p.y + 2);
-      ctx.quadraticCurveTo(x + 2, p.y - h, x + 5, p.y + 1);
+      ctx.quadraticCurveTo(x + 2, p.y - h, x + 4, p.y + 1);
       ctx.fill();
     }
   }
@@ -447,12 +446,13 @@ function drawBlock(ctx, b) {
     g.addColorStop(0.5, "#f0b429");
     g.addColorStop(1, "#c47b12");
   }
-  ctx.fillStyle = "rgba(0,0,0,0.2)";
-  roundRect(ctx, b.x + 2, y + 4, b.w, b.h, 8);
-  ctx.fill();
   ctx.fillStyle = g;
   roundRect(ctx, b.x, y, b.w, b.h, 8);
   ctx.fill();
+  ctx.strokeStyle = "#6a3e08";
+  ctx.lineWidth = 2;
+  roundRect(ctx, b.x, y, b.w, b.h, 8);
+  ctx.stroke();
   ctx.fillStyle = "rgba(255,255,255,0.35)";
   roundRect(ctx, b.x + 4, y + 3, b.w - 8, 6, 3);
   ctx.fill();
@@ -588,6 +588,84 @@ function drawPickups(ctx, game) {
     ctx.fill();
     ctx.restore();
   }
+
+  for (const gun of game.level.weapons || []) {
+    if (gun.taken) continue;
+    const y = gun.y + Math.sin(gun.bob) * 4;
+    ctx.strokeStyle = gun.type === "rifle" ? "#f0b429" : "#7ec8ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(gun.x, y, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(gun.x, y);
+    drawGunShape(ctx, gun.type, 1);
+    ctx.restore();
+  }
+  for (const crate of game.level.ammo || []) {
+    if (crate.taken) continue;
+    const y = crate.y + Math.sin(crate.bob) * 3;
+    ctx.fillStyle = "#c9842a";
+    roundRect(ctx, crate.x - 11, y - 8, 22, 16, 3);
+    ctx.fill();
+    ctx.strokeStyle = "#6a3e08";
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, crate.x - 11, y - 8, 22, 16, 3);
+    ctx.stroke();
+    ctx.fillStyle = "#ffe08a";
+    ctx.fillRect(crate.x - 8, y - 2, 16, 3);
+    ctx.fillStyle = "#7a4a12";
+    ctx.font = "bold 8px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("AMMO", crate.x, y + 6);
+  }
+}
+
+function drawGunShape(ctx, type, facing) {
+  ctx.save();
+  ctx.scale(facing, 1);
+  if (type === "rifle") {
+    ctx.fillStyle = "#2c333c";
+    roundRect(ctx, -8, -3, 26, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = "#8a5a32";
+    roundRect(ctx, -14, -2, 8, 7, 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1f26";
+    ctx.fillRect(16, -2, 8, 3);
+    ctx.fillStyle = "#3d4652";
+    ctx.fillRect(2, 2, 4, 7);
+  } else {
+    ctx.fillStyle = "#3a4450";
+    roundRect(ctx, -4, -3, 16, 5, 2);
+    ctx.fill();
+    ctx.fillStyle = "#c9a06a";
+    roundRect(ctx, -6, 1, 5, 8, 2);
+    ctx.fill();
+    ctx.fillStyle = "#1c222a";
+    ctx.fillRect(11, -2, 5, 2.4);
+  }
+  ctx.restore();
+}
+
+function bone(ctx, x0, y0, x1, y1, r, light, mid, dark) {
+  const ang = Math.atan2(y1 - y0, x1 - x0);
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  capsule(ctx, x0, y0, ang, len, r, light, mid, dark);
+}
+
+function strokeLimb(ctx, points, width, fill) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = width + 2.2;
+  ctx.stroke();
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = width;
+  ctx.stroke();
 }
 
 function drawHero(ctx, game) {
@@ -595,110 +673,234 @@ function drawHero(ctx, game) {
   if ((p.hurt > 0 || p.invuln > 0.4) && Math.floor(game.time * 18) % 2 === 0 && p.star <= 0) return;
   const cx = p.x + p.w / 2;
   const feet = p.y + p.h;
+  const speed = Math.abs(p.vx);
+  const running = p.onGround && speed > 28;
+  const cycle = p.anim || 0;
+  const stride = running ? Math.sin(cycle) : 0;
+  const breath = Math.sin(game.time * 2.2) * (running ? 0.3 : 0.8);
+  const lean = running ? 0.12 : 0.02;
+  const airborne = !p.onGround;
+  const rising = airborne && p.vy < -40;
+
   ctx.save();
   ctx.translate(cx, feet);
-  ctx.scale(p.facing * p.stretch, p.squash);
-  ctx.translate(0, -p.h);
+  ctx.scale(p.facing * (p.stretch || 1) * 1.2, (p.squash || 1) * 1.2);
 
-  ctx.fillStyle = "rgba(0,0,0,0.32)";
+  ctx.fillStyle = "rgba(18, 36, 28, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(0, p.h + 3, 17, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const key = ctx.createRadialGradient(-8, 6, 2, 0, 18, 36);
-  key.addColorStop(0, "rgba(255,244,214,0.16)");
-  key.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = key;
-  ctx.beginPath();
-  ctx.arc(0, 18, 36, 0, Math.PI * 2);
+  ctx.ellipse(0, 1.4, 12, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (p.star > 0 || p.fire || p.maxJumps > 1) {
-    const glow = ctx.createRadialGradient(0, 22, 4, 0, 22, 34);
-    glow.addColorStop(0, p.star > 0 ? "rgba(255,230,120,0.45)" : "rgba(255,120,60,0.28)");
-    glow.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 22, 34, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const hipY = -18;
+  const shoulderY = -33 + breath * 0.4;
+  const headY = -44 + breath * 0.3;
 
-  const run = p.onGround ? Math.sin(p.run * 2) : 0;
-  const air = !p.onGround;
-  const legSwing = air ? 0.5 : run * 0.7;
-  const armSwing = air ? -0.8 : -run * 0.8;
-
-  // scarf
-  ctx.fillStyle = "#ff5a45";
-  ctx.beginPath();
-  ctx.moveTo(-4, 16);
-  ctx.quadraticCurveTo(-18 - run * 6, 20, -26 - Math.abs(p.vx) * 0.02, 28 + run * 3);
-  ctx.quadraticCurveTo(-12, 24, -2, 20);
-  ctx.fill();
-
-  // back limbs
-  capsule(ctx, -2, 34, Math.PI / 2 + legSwing, 14, 4.2, "#f7d2b0", "#e0b089", "#b9845c");
-  capsule(ctx, -1, 48, Math.PI / 2 + legSwing * 0.4, 12, 3.8, "#3d7cff", "#2454c7", "#16357e");
-  joint(ctx, -1, 46, 3.4, "#d7a57a");
-
-  // torso
-  const tg = ctx.createLinearGradient(-10, 16, 10, 36);
-  tg.addColorStop(0, "#6ea2ff");
-  tg.addColorStop(0.5, "#2f62d6");
-  tg.addColorStop(1, "#1a3d8f");
-  ctx.fillStyle = tg;
-  roundRect(ctx, -10, 16, 20, 22, 8);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(-3, 20, 5, 3, -0.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  // front leg
-  capsule(ctx, 2, 34, Math.PI / 2 - legSwing, 14, 4.4, "#f7d2b0", "#e0b089", "#b9845c");
-  capsule(ctx, 3, 48, Math.PI / 2 - legSwing * 0.35, 12, 4, "#4d88ff", "#2a5ad0", "#173a86");
-  joint(ctx, 3, 46, 3.5, "#e0b089");
-  ctx.fillStyle = "#243656";
-  roundRect(ctx, -2, 58, 12, 5, 2);
-  ctx.fill();
-
-  // arms
-  capsule(ctx, -8, 20, Math.PI / 2 + 0.4 + armSwing, 12, 3.4, "#f7d2b0", "#e6b892", "#c08a62");
-  capsule(ctx, 8, 20, Math.PI / 2 - 0.2 - armSwing, 12, 3.6, "#ffe0c2", "#efc09a", "#c79268");
-  joint(ctx, 8, 30, 3.2, "#f0c2a0");
-
-  // head
-  ctx.fillStyle = shade(ctx, 0, 8, 12, "#ffe2c4", "#d7a078");
-  ctx.beginPath();
-  ctx.arc(1, 8, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#3a2a22";
-  ctx.beginPath();
-  ctx.ellipse(0, 1, 11, 6, 0, Math.PI, 0);
-  ctx.fill();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.ellipse(5, 8, 3.1, 3.6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#1a2744";
-  ctx.beginPath();
-  ctx.arc(6, 8.4, 1.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(6.6, 7.6, 0.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#b85a4a";
+  const flutter = Math.sin(game.time * 8) * 2;
+  const tail = 14 + Math.min(16, speed * 0.04);
+  ctx.fillStyle = "#d62839";
+  ctx.strokeStyle = "#142033";
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(4, 12, 3, 0.15, Math.PI - 0.4);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(255,255,255,0.45)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(1, 8, 11, -2.4, -0.8);
+  ctx.moveTo(-2, headY - 2);
+  ctx.quadraticCurveTo(-10, headY + flutter, -tail, headY + 4 + flutter);
+  ctx.quadraticCurveTo(-8, headY + 3, -1, headY + 1);
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
 
+  const legPose = (phase, back) => {
+    let swing = 0;
+    let bend = 0.08;
+    if (airborne) {
+      swing = rising ? 0.42 * phase : -0.12 * phase;
+      bend = rising ? 0.7 : 0.22;
+    } else if (running) {
+      swing = stride * 0.78 * phase;
+      bend = Math.max(0.08, -stride * phase) * 0.95;
+    }
+    const thigh = Math.PI / 2 + swing;
+    const shin = thigh + bend;
+    const hipX = back ? -3.4 : 3.2;
+    const kneeX = hipX + Math.cos(thigh) * 9;
+    const kneeY = hipY + Math.sin(thigh) * 9;
+    const ankleX = kneeX + Math.cos(shin) * 8.5;
+    const ankleY = Math.min(-2.2, kneeY + Math.sin(shin) * 8.5);
+    strokeLimb(ctx, [[hipX, hipY], [kneeX, kneeY], [ankleX, ankleY]], back ? 4.4 : 4.8, back ? "#2457b8" : "#2f6ad4");
+    ctx.fillStyle = "#1b2433";
+    ctx.strokeStyle = "#142033";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(ankleX + 2.4, ankleY + 1.6, 5.2, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  // Exactly two legs: back, then front.
+  legPose(-1, true);
+  legPose(1, false);
+
+  const armed = !!p.weapon;
+  const recoil = p.recoil || 0;
+  const drawArm = (side, phase, fill) => {
+    const swing = airborne ? (rising ? -0.4 : 0.22) : -stride * 0.55;
+    const upper = Math.PI / 2 + swing * phase;
+    const lower = upper + 0.22;
+    const sx = side * 8.2;
+    const ex = sx + Math.cos(upper) * 8;
+    const ey = shoulderY + 2 + Math.sin(upper) * 8;
+    const hx = ex + Math.cos(lower) * 7;
+    const hy = ey + Math.sin(lower) * 7;
+    strokeLimb(ctx, [[sx, shoulderY + 2], [ex, ey], [hx, hy]], 3.6, fill);
+    ctx.fillStyle = "#243044";
+    ctx.strokeStyle = "#142033";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  // Back arm sits behind the torso so the two arms stay distinct.
+  if (!armed) drawArm(-1, -1, "#e2b089");
+
+  ctx.save();
+  ctx.translate(0, shoulderY);
+  ctx.rotate(lean);
+  const jacket = ctx.createLinearGradient(-10, -7, 11, 16);
+  jacket.addColorStop(0, "#5b96f5");
+  jacket.addColorStop(1, "#1d4fb0");
+  ctx.fillStyle = jacket;
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-8.5, -5);
+  ctx.quadraticCurveTo(-11, 6, -7.5, 15);
+  ctx.quadraticCurveTo(0, 17.5, 8.5, 15);
+  ctx.quadraticCurveTo(11, 6, 8.5, -5);
+  ctx.quadraticCurveTo(0, -8, -8.5, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#f3c7a4";
+  ctx.beginPath();
+  ctx.ellipse(0.5, -6.2, 3.6, 1.8, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
+
+  if (armed) {
+    const handX = 16 - recoil * 5;
+    const handY = shoulderY + 6 - recoil * 8;
+    // Exactly two arms, both ending on the weapon.
+    strokeLimb(ctx, [[-8, shoulderY + 3], [1, handY + 6], [handX - 6, handY + 3]], 3.5, "#d7a57e");
+    strokeLimb(ctx, [[8, shoulderY + 1], [13, handY - 1], [handX, handY]], 3.8, "#f0c4a0");
+    ctx.fillStyle = "#243044";
+    ctx.strokeStyle = "#142033";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(handX, handY, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(handX + 1, handY - 1);
+    drawGunShape(ctx, p.weapon, 1);
+    if (p.muzzle > 0) {
+      ctx.fillStyle = "#fff4c2";
+      ctx.beginPath();
+      ctx.arc(p.weapon === "rifle" ? 24 : 16, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffb703";
+      ctx.beginPath();
+      ctx.arc(p.weapon === "rifle" ? 26 : 18, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else {
+    drawArm(1, 1, "#f0c4a0");
+  }
+
+  ctx.fillStyle = "#f6d0ae";
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(1, headY, 9.2, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#2a211c";
+  ctx.beginPath();
+  ctx.ellipse(0.2, headY - 5.2, 9, 5.2, -0.05, Math.PI, 0.2);
+  ctx.fill();
+  ctx.fillStyle = "#d62839";
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, -7.5, headY - 7.2, 17, 3, 1.4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.ellipse(4.8, headY + 0.6, 2.6, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#1a2744";
+  ctx.beginPath();
+  ctx.arc(5.5, headY + 0.9, 1.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.arc(6, headY + 0.3, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#a34b40";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(3.8, headY + 4.4, 2.4, 0.15, Math.PI - 0.35);
+  ctx.stroke();
+
+  if (p.reloadT > 0 && p.reloadDur > 0) {
+    const done = 1 - p.reloadT / p.reloadDur;
+    ctx.strokeStyle = "rgba(20,32,51,0.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, headY - 18, 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#ffe08a";
+    ctx.beginPath();
+    ctx.arc(0, headY - 18, 7, -Math.PI / 2, -Math.PI / 2 + done * Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawBullets(ctx, game) {
+  for (const b of game.bullets || []) {
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.facing * b.w, b.y);
+    g.addColorStop(0, "rgba(255, 230, 140, 0)");
+    g.addColorStop(0.4, "#fff4c2");
+    g.addColorStop(1, "#ffb703");
+    ctx.strokeStyle = g;
+    ctx.lineWidth = b.rifle ? 2.4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(b.x - b.facing * 10, b.y);
+    ctx.lineTo(b.x + b.facing * b.w, b.y);
+    ctx.stroke();
+  }
+}
+
+function drawShells(ctx, game) {
+  for (const s of game.shells || []) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot);
+    ctx.globalAlpha = Math.min(1, s.life * 2);
+    ctx.fillStyle = "#e0b040";
+    roundRect(ctx, -3, -1.2, 6, 2.4, 1);
+    ctx.fill();
+    ctx.fillStyle = "#fff1b0";
+    ctx.fillRect(-2, -0.6, 2, 1.2);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 
 function enemyPalette(type) {
@@ -727,9 +929,9 @@ function drawCreature(ctx, e, time) {
   ctx.save();
   ctx.translate(cx, feet);
   ctx.scale(e.dir < 0 ? -1 : 1, 1);
-  ctx.fillStyle = "rgba(0,0,0,0.24)";
+  ctx.fillStyle = "rgba(16, 24, 20, 0.26)";
   ctx.beginPath();
-  ctx.ellipse(0, 3, 16, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 2, 14, 2.4, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (e.type === "bat" || e.type === "flyer" || e.type === "wisp") {
@@ -754,6 +956,9 @@ function drawCreature(ctx, e, time) {
   ctx.beginPath();
   ctx.ellipse(0, -20, 14, 13, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
   ctx.fillStyle = "rgba(255,255,255,0.28)";
   ctx.beginPath();
   ctx.ellipse(-4, -25, 5, 3, -0.5, 0, Math.PI * 2);
@@ -768,6 +973,9 @@ function drawCreature(ctx, e, time) {
   ctx.beginPath();
   ctx.arc(1, -34, 9, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "#142033";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
   ctx.fillStyle = "#fff";
   ctx.beginPath();
   ctx.ellipse(4.5, -35, 2.4, 2.8, 0, 0, Math.PI * 2);
@@ -799,9 +1007,9 @@ function drawBoss(ctx, game) {
   ctx.translate(cx, feet);
   ctx.scale(b.dir, 1);
   if (b.hurtFlash > 0) ctx.globalAlpha = 0.7;
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fillStyle = "rgba(20, 8, 6, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(0, 4, 48, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 2, 42, 3.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const tell = b.state.includes("Tell");
@@ -954,30 +1162,7 @@ function drawGoal(ctx, game) {
   ctx.fill();
 }
 
-function drawAtmosphere(ctx, w, h, biome, time) {
-  const light = ctx.createLinearGradient(w * 0.15, 0, w * 0.85, h);
-  if (biome === "night") {
-    light.addColorStop(0, "rgba(140,170,255,0.08)");
-    light.addColorStop(1, "rgba(20,10,40,0.12)");
-  } else if (biome === "winter") {
-    light.addColorStop(0, "rgba(210,235,255,0.12)");
-    light.addColorStop(1, "rgba(40,70,110,0.08)");
-  } else if (biome === "lava") {
-    light.addColorStop(0, "rgba(255,120,40,0.1)");
-    light.addColorStop(1, "rgba(40,0,0,0.16)");
-  } else {
-    light.addColorStop(0, "rgba(255,230,160,0.14)");
-    light.addColorStop(0.55, "rgba(255,255,255,0.02)");
-    light.addColorStop(1, "rgba(20,40,20,0.08)");
-  }
-  ctx.fillStyle = light;
-  ctx.fillRect(0, 0, w, h);
-  const v = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.75);
-  v.addColorStop(0, "rgba(0,0,0,0)");
-  v.addColorStop(1, biome === "lava" ? "rgba(40,0,0,0.28)" : "rgba(0,0,0,0.18)");
-  ctx.fillStyle = v;
-  ctx.fillRect(0, 0, w, h);
-}
+function drawAtmosphere() {}
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);

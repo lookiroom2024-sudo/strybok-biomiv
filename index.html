@@ -24,6 +24,11 @@
         <div class="chip"><span class="chip-label">Монети</span><span id="hud-coins">0</span></div>
         <div class="chip"><span class="chip-label">Рахунок</span><span id="hud-score">0</span></div>
         <div class="chip"><span class="chip-label">Рівень</span><span id="hud-level">1</span></div>
+        <div class="chip weapon-chip" id="hud-weapon-chip">
+          <span class="chip-label">Зброя</span>
+          <span id="hud-weapon">—</span>
+          <span id="hud-ammo" class="hud-ammo"></span>
+        </div>
       </div>
       <div class="hud-right">
         <button type="button" id="btn-mute" class="icon-btn" aria-label="Звук">Звук</button>
@@ -42,7 +47,8 @@
         <button type="button" class="pad pad-dir" data-btn="right" aria-label="Праворуч" tabindex="-1"><span>▶</span></button>
       </div>
       <div class="thumb-zone thumb-right">
-        <button type="button" class="pad pad-action" data-btn="action" aria-label="Вогонь або ривок"><span class="pad-label">Ривок</span></button>
+        <button type="button" class="pad pad-reload" data-btn="reload" aria-label="Перезарядка"><span class="pad-label">↻</span></button>
+        <button type="button" class="pad pad-action" data-btn="action" aria-label="Стрільба"><span class="pad-icon" aria-hidden="true">⌖</span><span class="pad-label">Стрільба</span></button>
         <button type="button" class="pad pad-jump" data-btn="jump" aria-label="Стрибок"><span class="pad-label">Стрибок</span></button>
       </div>
     </div>
@@ -57,7 +63,7 @@
           <button type="button" id="btn-levels" class="btn">Вибір рівня</button>
           <button type="button" id="btn-title-mute" class="btn btn-ghost">Звук: Увімк.</button>
         </div>
-        <p class="hint">Клавіатура: стрілки або WASD, пробіл — стрибок, Shift / X / J — вогонь або ривок</p>
+        <p class="hint">Клавіатура: стрілки або WASD, пробіл — стрибок, Shift / X / J / F — стрільба, R — перезарядка</p>
       </div>
     </section>
 

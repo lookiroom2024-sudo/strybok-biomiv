@@ -186,6 +186,44 @@ export class GameAudio {
     this.noise(0.08, 0.12, 600);
   }
 
+  pistol() {
+    this.noise(0.055, 0.46, 1100);
+    this.tone(190, 0.07, "square", 0.3, 70);
+    this.tone(980, 0.045, "sawtooth", 0.14, 240);
+    this.tone(140, 0.09, "triangle", 0.16, 50, 0.01);
+  }
+
+  rifle() {
+    this.noise(0.04, 0.34, 1400);
+    this.tone(150, 0.05, "square", 0.24, 55);
+    this.tone(720, 0.035, "sawtooth", 0.1, 180);
+  }
+
+  empty() {
+    this.tone(210, 0.035, "square", 0.12, 90);
+    this.noise(0.03, 0.08, 1800);
+  }
+
+  reload(kind) {
+    this.tone(380, 0.05, "square", 0.16, 160);
+    this.noise(0.04, 0.14, 700, 0.07);
+    this.tone(240, 0.06, "triangle", 0.12, 120, 0.16);
+    const rack = kind === "rifle" ? 0.95 : 0.62;
+    this.tone(300, 0.06, "square", 0.18, 110, rack);
+    this.noise(0.05, 0.16, 500, rack + 0.03);
+  }
+
+  reloadDone(kind) {
+    this.tone(kind === "rifle" ? 180 : 260, 0.05, "square", 0.2, 80);
+    this.noise(0.035, 0.12, 900);
+  }
+
+  pickupGun() {
+    this.tone(520, 0.08, "triangle", 0.16);
+    this.tone(780, 0.12, "sine", 0.14, null, 0.06);
+    this.tone(1040, 0.1, "triangle", 0.1, null, 0.12);
+  }
+
   checkpoint() {
     this.tone(523, 0.12, "sine", 0.16);
     this.tone(784, 0.18, "triangle", 0.16, null, 0.08);

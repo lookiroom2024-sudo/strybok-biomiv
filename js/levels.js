@@ -15,6 +15,8 @@ function spring(x, y = G - 16) { return { x, y, w: 34, h: 16, cool: 0 }; }
 function saw(x, y, r = 22) { return { x, y, r, spin: Math.random() * 6 }; }
 function spikes(x, y, w) { return { x, y, w, h: 18 }; }
 function check(x, y = G - 54) { return { x, y, active: false }; }
+function gun(type, x, y = G - 42) { return { type, x, y, taken: false, bob: Math.random() * 6 }; }
+function ammo(x, y = G - 36) { return { x, y, taken: false, bob: Math.random() * 6 }; }
 
 export const LEVELS = [
   {
@@ -30,7 +32,8 @@ export const LEVELS = [
     platforms: [
       ground(0, 920), ground(1060, 780), ground(1980, 640), ground(2760, 900),
       ground(3820, 520), ground(4500, 700), ground(5360, 640), ground(6160, 1440),
-      plat(430, 430, 130), plat(620, 360, 110),
+      plat(250, 500, 92), plat(352, 440, 92), plat(454, 380, 100),
+      plat(620, 360, 110),
       { x: 920, y: 532, w: 140, h: 16, type: "wood", oneWay: true },
       { x: 1840, y: 532, w: 140, h: 16, type: "wood", oneWay: true },
       { x: 6000, y: 532, w: 160, h: 16, type: "wood", oneWay: true },
@@ -47,7 +50,7 @@ export const LEVELS = [
       plat(6400, 430, 150), plat(6660, 360, 140), plat(6920, 430, 130)
     ],
     blocks: [
-      block(280, 400, "coin"), block(500, 330, "heart"), block(1340, 340, "double"),
+      block(700, 400, "coin"), block(610, 300, "heart"), block(1340, 340, "double"),
       block(2200, 330, "fire"), block(3080, 320, "coin"), block(4780, 330, "dash"),
       block(5680, 320, "star"), block(6500, 330, "heart")
     ],
@@ -73,6 +76,8 @@ export const LEVELS = [
     saws: [saw(1760, 500), saw(3480, 500), saw(5900, 390)],
     spikes: [spikes(1880, G - 18, 70), spikes(3720, G - 18, 64), spikes(5280, G - 18, 70)],
     checkpoints: [check(2860), check(5460)],
+    weapons: [gun("pistol", 158), gun("rifle", 2060), gun("pistol", 3920), gun("rifle", 5480)],
+    ammo: [ammo(700), ammo(1500), ammo(2480), ammo(3380), ammo(4480), ammo(5380), ammo(6360)],
     lava: [],
     icicles: [],
     boss: null,
@@ -108,7 +113,7 @@ export const LEVELS = [
       plat(5200, 410, 130, "night"), plat(5460, 330, 120, "night"),
       { x: 5480, y: 470, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 1.3, base: 5480 } },
       plat(5960, 400, 120, "night"), plat(6180, 320, 120, "night"), plat(6280, 460, 160, "night"),
-      plat(6680, 420, 140, "night"), plat(6960, 340, 130, "night"), plat(7220, 420, 120, "night")
+      plat(6680, 420, 140, "night"), plat(6840, 450, 110, "night"), plat(6960, 340, 130, "night"), plat(7220, 420, 120, "night")
     ],
     blocks: [
       block(320, 340, "coin"), block(1040, 320, "double"), block(1740, 300, "fire"),
@@ -139,6 +144,8 @@ export const LEVELS = [
     saws: [saw(1460, 500), saw(2500, 360), saw(4200, 500), saw(6320, 500)],
     spikes: [spikes(760, G - 18, 70), spikes(2000, G - 18, 80), spikes(3400, G - 18, 70), spikes(5600, G - 18, 80)],
     checkpoints: [check(2200), check(5100)],
+    weapons: [gun("pistol", 150), gun("rifle", 2140), gun("pistol", 3600), gun("rifle", 5200)],
+    ammo: [ammo(620), ammo(1400), ammo(2500), ammo(3400), ammo(4500), ammo(5600), ammo(6500)],
     lava: [],
     icicles: [],
     boss: null,
@@ -173,7 +180,7 @@ export const LEVELS = [
       { x: 4800, y: 455, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 75, speed: 1.25, base: 4800 } },
       plat(5180, 420, 130, "ice"), plat(5420, 340, 120, "ice"), plat(5460, 500, 160, "ice"),
       plat(5860, 410, 140, "ice"), plat(6100, 330, 120, "ice"), plat(6180, 500, 160, "ice"),
-      plat(6600, 420, 140, "ice"), plat(6880, 340, 130, "ice"), plat(7140, 420, 130, "ice")
+      plat(6600, 420, 140, "ice"), plat(6760, 450, 110, "ice"), plat(6880, 340, 130, "ice"), plat(7140, 420, 130, "ice")
     ],
     blocks: [
       block(340, 340, "heart"), block(1060, 320, "double"), block(1740, 320, "fire"),
@@ -204,6 +211,8 @@ export const LEVELS = [
     saws: [saw(1460, 500), saw(2860, 500), saw(4210, 500), saw(5580, 500)],
     spikes: [spikes(780, G - 18, 60), spikes(1460, G - 18, 60), spikes(3480, G - 18, 70), spikes(5540, G - 18, 70)],
     checkpoints: [check(2280), check(5080)],
+    weapons: [gun("pistol", 150), gun("rifle", 2200), gun("pistol", 3700), gun("rifle", 5300)],
+    ammo: [ammo(640), ammo(1400), ammo(2500), ammo(3500), ammo(4500), ammo(5600), ammo(6500)],
     lava: [],
     icicles: [
       { x: 1180, y: 180, hang: 180 }, { x: 1860, y: 160, hang: 160 },
@@ -247,8 +256,8 @@ export const LEVELS = [
       plat(5100, 400, 120, "stone"), plat(5320, 320, 110, "stone"),
       { x: 5260, y: 460, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 46, speed: 1.4, base: 460 } },
       plat(5720, 410, 130, "stone"), plat(5960, 330, 120, "stone"), plat(6020, 490, 160, "stone"),
-      plat(6400, 430, 180, "stone"), plat(6700, 360, 160, "stone"),
-      plat(7000, 430, 200, "stone"), plat(7360, 360, 180, "stone")
+      plat(6400, 430, 180, "stone"), plat(6588, 470, 100, "stone"), plat(6700, 360, 160, "stone"),
+      plat(7000, 430, 200, "stone"), plat(7220, 470, 110, "stone"), plat(7360, 360, 180, "stone")
     ],
     blocks: [
       block(300, 330, "fire"), block(1000, 310, "heart"), block(1600, 300, "dash"),
@@ -281,6 +290,8 @@ export const LEVELS = [
     saws: [saw(1280, 500), saw(1830, 500), saw(2460, 500), saw(3640, 500), saw(4240, 500), saw(5380, 500)],
     spikes: [spikes(700, G - 18, 70), spikes(1260, G - 18, 70), spikes(1820, G - 18, 70), spikes(3000, G - 18, 70), spikes(4200, G - 18, 70), spikes(5400, G - 18, 70)],
     checkpoints: [check(2000), check(4400), check(6000)],
+    weapons: [gun("pistol", 150), gun("rifle", 2000), gun("pistol", 3600), gun("rifle", 5400)],
+    ammo: [ammo(600), ammo(1300), ammo(2400), ammo(3400), ammo(4500), ammo(5600), ammo(6400)],
     lava: [
       { x: 620, y: 700, w: 200, h: 120 }, { x: 1180, y: 700, w: 200, h: 120 },
       { x: 1720, y: 700, w: 220, h: 120 }, { x: 2320, y: 700, w: 220, h: 120 },

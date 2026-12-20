@@ -71,8 +71,15 @@ function refreshHud() {
   if (p?.star > 0) bits.push("Щит");
   chip.textContent = bits.join(" · ");
   chip.classList.toggle("hidden", bits.length === 0);
-  const action = document.querySelector('[data-btn="action"] .pad-label');
-  if (action) action.textContent = p?.fire ? "Вогонь" : "Ривок";
+  const weaponName = p?.weapon === "rifle" ? "Автомат" : p?.weapon === "pistol" ? "Пістолет" : "—";
+  document.getElementById("hud-weapon").textContent = weaponName;
+  document.getElementById("hud-ammo").textContent = p?.weapon ? `${p.mag} / ${p.reserve}` : "";
+  const reloadBtn = document.querySelector('[data-btn="reload"]');
+  if (reloadBtn) {
+    const progress = p?.reloadDur > 0 && p.reloadT > 0 ? 1 - p.reloadT / p.reloadDur : 0;
+    reloadBtn.style.setProperty("--reload", String(progress));
+    reloadBtn.classList.toggle("reloading", progress > 0);
+  }
   const bar = document.getElementById("boss-bar");
   if (game.boss?.active && game.boss.alive) {
     bar.classList.remove("hidden");
@@ -182,6 +189,7 @@ function frame(now) {
   }
   game.update(dt, input);
   handleEvents();
+  if (game.mode === "play" || game.mode === "card") refreshHud();
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) toast.classList.add("hidden");
