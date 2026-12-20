@@ -1,0 +1,944 @@
+import { cloneLevel, LEVELS } from "./levels.js";
+
+const STEP = 1 / 60;
+const GRAVITY = 2500;
+const JUMP_V = -860;
+const DOUBLE_V = -760;
+const MAX_FALL = 1200;
+const MOVE = 310;
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function aabb(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+function circleRect(cx, cy, r, b) {
+  const nx = clamp(cx, b.x, b.x + b.w);
+  const ny = clamp(cy, b.y, b.y + b.h);
+  const dx = cx - nx, dy = cy - ny;
+  return dx * dx + dy * dy < r * r;
+}
+
+export class Game {
+  constructor(audio) {
+    this.audio = audio;
+    this.mode = "menu";
+    this.levelIndex = 0;
+    this.level = null;
+    this.time = 0;
+    this.acc = 0;
+    this.hitStop = 0;
+    this.trauma = 0;
+    this.flash = 0;
+    this.camera = { x: 0, y: 80 };
+    this.view = { w: 960, h: 640 };
+    this.particles = [];
+    this.gibs = [];
+    this.decals = [];
+    this.floaters = [];
+    this.fireballs = [];
+    this.player = null;
+    this.enemies = [];
+    this.boss = null;
+    this.score = 0;
+    this.coins = 0;
+    this.lives = 3;
+    this.checkpoint = null;
+    this.cardTimer = 0;
+    this.respawnTimer = 0;
+    this.won = false;
+    this.events = [];
+    this.menuCam = 0;
+    this.renderAlpha = 1;
+    this.coinCombo = 0;
+    this.lastCoinAt = 0;
+  }
+
+  emit(type, payload) { this.events.push({ type, payload }); }
+  drainEvents() { const e = this.events; this.events = []; return e; }
+
+  startLevel(index, keepScore) {
+    this.levelIndex = index;
+    this.level = cloneLevel(index);
+    this.mode = "card";
+    this.cardTimer = 2.1;
+    this.time = 0;
+    this.hitStop = 0;
+    this.trauma = 0;
+    this.particles = [];
+    this.gibs = [];
+    this.decals = [];
+    this.floaters = [];
+    this.fireballs = [];
+    this.respawnTimer = 0;
+    this.won = false;
+    if (!keepScore) {
+      this.score = 0;
+      this.coins = 0;
+      this.lives = 3;
+    }
+    this.checkpoint = { x: this.level.spawn.x, y: this.level.spawn.y };
+    this.spawnPlayer();
+    this.enemies = this.level.enemies.map((e, i) => this.makeEnemy(e, i));
+    this.boss = this.level.boss ? this.makeBoss(this.level.boss) : null;
+    this.camera.x = 0;
+    this.camera.y = 96;
+    this.player.invuln = 0.35;
+    this.audio.startMusic(this.level.biome);
+    this.emit("card", this.level);
+    this.emit("hud");
+  }
+
+  spawnPlayer() {
+    const s = this.checkpoint || this.level.spawn;
+    this.player = {
+      x: s.x, y: s.y, w: 26, h: 44,
+      prevX: s.x, prevY: s.y,
+      vx: 0, vy: 0, facing: 1,
+      onGround: false, coyote: 0, jumpBuf: 0,
+      jumps: 0, maxJumps: 1,
+      fire: false, dashPower: false, star: 0,
+      dash: 0, dashCd: 0, fireCd: 0,
+      invuln: 0.2, hurt: 0,
+      squash: 1, stretch: 1,
+      run: 0, alive: true, deadTimer: 0,
+      onIce: false, riding: null,
+      prevBottom: s.y + 44
+    };
+  }
+
+  makeEnemy(e, i) {
+    const flyer = e.type === "bat" || e.type === "wisp" || e.type === "flyer";
+    return {
+      id: i, type: e.type, x: e.x, y: e.y, origin: e.origin, range: e.range,
+      w: flyer ? 40 : 36, h: flyer ? 28 : 34,
+      vx: flyer ? 50 : 46, vy: 0, dir: 1,
+      prevX: e.x, prevY: e.y,
+      baseY: e.y, phase: Math.random() * 6, hop: 0,
+      alive: true, grounded: !flyer, anim: Math.random() * 6
+    };
+  }
+
+  makeBoss(b) {
+    return {
+      ...b, vx: 0, vy: 0, dir: -1, alive: true,
+      prevX: b.x, prevY: b.y,
+      state: "idle", timer: 1.2, vulnerable: false,
+      hurtFlash: 0, anim: 0, active: false
+    };
+  }
+
+  setView(w, h) { this.view.w = w; this.view.h = h; }
+
+  update(dt, input) {
+    this.menuCam += dt * 28;
+    if (this.mode === "menu" || this.mode === "levels") {
+      this.time += dt;
+      this.updateParticles(dt);
+      return;
+    }
+    if (this.mode === "paused" || this.mode === "clear" || this.mode === "over" || this.mode === "win") {
+      this.updateParticles(dt * 0.35);
+      return;
+    }
+    if (this.mode === "card") {
+      this.cardTimer -= dt;
+      this.time += dt;
+      if (this.cardTimer <= 0) {
+        this.mode = "play";
+        this.emit("card-end");
+      }
+      return;
+    }
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      this.trauma = Math.max(0, this.trauma - dt * 1.6);
+      return;
+    }
+
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= STEP && steps < 4) {
+      this.capturePrev();
+      this.simulate(STEP, input);
+      this.acc -= STEP;
+      steps++;
+    }
+    if (steps === 4) this.acc = 0;
+    this.renderAlpha = clamp(this.acc / STEP, 0, 1);
+  }
+
+  capturePrev() {
+    if (this.player) {
+      this.player.prevX = this.player.x;
+      this.player.prevY = this.player.y;
+    }
+    for (const e of this.enemies) {
+      e.prevX = e.x;
+      e.prevY = e.y;
+    }
+    if (this.boss) {
+      this.boss.prevX = this.boss.x;
+      this.boss.prevY = this.boss.y;
+    }
+    this.camera.prevX = this.camera.x;
+    this.camera.prevY = this.camera.y;
+  }
+
+  simulate(dt, input) {
+    this.time += dt;
+    this.flash = Math.max(0, this.flash - dt * 3);
+    this.trauma = Math.max(0, this.trauma - dt * 1.8);
+    this.updatePlatforms(dt);
+    this.updateIcicles(dt);
+    this.updateSaws(dt);
+
+    if (this.respawnTimer > 0) {
+      this.respawnTimer -= dt;
+      this.updateGibs(dt);
+      this.updateParticles(dt);
+      this.updateFloaters(dt);
+      if (this.respawnTimer <= 0) {
+        if (this.lives <= 0) {
+          this.mode = "over";
+          this.audio.stopMusic();
+          this.emit("over");
+        } else {
+          this.spawnPlayer();
+          this.gibs = this.gibs.filter((g) => g.life > 1.5);
+        }
+      }
+      this.updateCamera(dt);
+      return;
+    }
+
+    if (this.player?.alive) this.updatePlayer(dt, input);
+    this.updateEnemies(dt);
+    this.updateBoss(dt);
+    this.updateFireballs(dt);
+    this.updatePickups(dt);
+    this.updateHazards();
+    this.updateGibs(dt);
+    this.updateParticles(dt);
+    this.updateFloaters(dt);
+    this.updateCamera(dt);
+    this.checkGoal();
+  }
+
+  updatePlatforms(dt) {
+    for (const p of this.level.platforms) {
+      p.dx = 0; p.dy = 0;
+      if (!p.move) continue;
+      const prevX = p.x, prevY = p.y;
+      const wave = Math.sin(this.time * p.move.speed);
+      if (p.move.axis === "x") p.x = p.move.base + wave * p.move.amp;
+      else p.y = p.move.base + wave * p.move.amp;
+      p.dx = p.x - prevX;
+      p.dy = p.y - prevY;
+    }
+    for (const b of this.level.blocks) b.bump = Math.max(0, b.bump - dt * 6);
+    for (const s of this.level.springs) s.cool = Math.max(0, s.cool - dt);
+  }
+
+  updateSaws(dt) {
+    for (const s of this.level.saws) s.spin += dt * 10;
+  }
+
+  updateIcicles(dt) {
+    const p = this.player;
+    for (const ic of this.level.icicles) {
+      if (ic.fallen) {
+        ic.vy = (ic.vy || 0) + 1800 * dt;
+        ic.y += ic.vy * dt;
+        if (p?.alive && circleRect(ic.x, ic.y, 10, p)) this.killPlayer("icicle");
+        if (ic.y > 760) ic.gone = true;
+        continue;
+      }
+      ic.shake = 0;
+      if (p?.alive && Math.abs(p.x + p.w / 2 - ic.x) < 36 && p.y > ic.hang) {
+        ic.warn = (ic.warn || 0) + dt;
+        ic.shake = 1;
+        if (ic.warn > 0.45) {
+          ic.fallen = true;
+          ic.y = ic.hang;
+          ic.vy = 40;
+        }
+      } else ic.warn = 0;
+    }
+    this.level.icicles = this.level.icicles.filter((ic) => !ic.gone);
+  }
+
+  updatePlayer(dt, input) {
+    const p = this.player;
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.hurt = Math.max(0, p.hurt - dt);
+    p.star = Math.max(0, p.star - dt);
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    p.fireCd = Math.max(0, p.fireCd - dt);
+    p.dash = Math.max(0, p.dash - dt);
+    p.coyote = p.onGround ? 0.1 : Math.max(0, p.coyote - dt);
+    p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+    if (input.consumeJump()) p.jumpBuf = 0.12;
+
+    const axis = input.axis();
+    if (axis) p.facing = axis;
+    const ice = p.onIce;
+    const max = p.star > 0 ? MOVE * 1.25 : MOVE;
+    if (p.dash <= 0) {
+      const target = axis * max;
+      const rate = axis
+        ? (p.onGround ? (ice ? 7 : 18) : 11)
+        : (p.onGround ? (ice ? 2.4 : 20) : 5);
+      p.vx = lerp(p.vx, target, 1 - Math.exp(-rate * dt));
+      if (!axis && Math.abs(p.vx) < 8) p.vx = 0;
+    }
+
+    if (input.consumeAction()) this.doAction();
+
+    if (p.jumpBuf > 0 && (p.coyote > 0 || p.jumps < p.maxJumps)) {
+      const air = p.coyote <= 0 && !p.onGround;
+      p.vy = air ? DOUBLE_V : JUMP_V;
+      p.onGround = false;
+      p.coyote = 0;
+      p.jumpBuf = 0;
+      p.jumps = air ? p.jumps + 1 : 1;
+      p.stretch = 1.22;
+      p.squash = 0.82;
+      this.burst(p.x + p.w / 2, p.y + p.h, 8, "#fff6", 80);
+      if (air) this.audio.doubleJump(); else this.audio.jump();
+    }
+    if (!input.jumpHeld() && p.vy < -340) p.vy = -340;
+
+    p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
+    p.prevBottom = p.y + p.h;
+    p.riding = null;
+    this.moveActor(p, dt, true);
+
+    if (p.riding) {
+      p.x += p.riding.dx || 0;
+      p.y += p.riding.dy || 0;
+    }
+
+    p.onGround = false;
+    p.onIce = false;
+    this.landCheck(p);
+
+    if (p.onGround) {
+      p.jumps = 0;
+      if (p.vy >= 0 && p.prevBottom < p.y + p.h - 8) {
+        p.squash = 0.72;
+        p.stretch = 1.22;
+        this.burst(p.x + p.w / 2, p.y + p.h, 7, "#e8d7b0", 70);
+      }
+    }
+    p.squash = lerp(p.squash, 1, 1 - Math.pow(0.001, dt));
+    p.stretch = lerp(p.stretch, 1, 1 - Math.pow(0.001, dt));
+    p.run += Math.abs(p.vx) * dt * 0.045;
+    if (p.onGround && Math.abs(p.vx) > 80 && Math.random() < 0.3) {
+      this.particles.push({
+        x: p.x + p.w / 2, y: p.y + p.h, vx: -p.facing * 30, vy: -20,
+        life: 0.28, max: 0.28, size: 3, color: "rgba(255,255,255,0.45)", g: 0
+      });
+    }
+    if (p.y > this.level.killY) this.killPlayer("fall");
+  }
+
+  doAction() {
+    const p = this.player;
+    if (!p?.alive) return;
+    if (p.fire && p.fireCd <= 0) {
+      p.fireCd = 0.28;
+      this.fireballs.push({
+        x: p.x + (p.facing > 0 ? p.w : -10), y: p.y + 16,
+        w: 14, h: 14, vx: p.facing * 460, vy: -40, life: 1.3
+      });
+      this.audio.fire();
+      this.burst(p.x + p.w / 2, p.y + 18, 6, "#ffb703", 90);
+    } else if (p.dashCd <= 0) {
+      p.dash = 0.16;
+      p.dashCd = p.dashPower ? 0.45 : 0.7;
+      p.vx = p.facing * (p.dashPower ? 680 : 560);
+      p.vy *= 0.3;
+      p.invuln = Math.max(p.invuln, 0.16);
+      this.audio.dash();
+      this.trauma = Math.min(1, this.trauma + 0.18);
+    }
+  }
+
+  moveActor(a, dt, isPlayer) {
+    a.x += a.vx * dt;
+    this.resolveSolid(a, "x", isPlayer);
+    a.y += a.vy * dt;
+    this.resolveSolid(a, "y", isPlayer);
+  }
+
+  solids() {
+    const list = [];
+    for (const p of this.level.platforms) if (p.solid) list.push(p);
+    for (const b of this.level.blocks) list.push(b);
+    return list;
+  }
+
+  resolveSolid(a, axis, isPlayer) {
+    for (const s of this.solids()) {
+      if (!aabb(a, s)) continue;
+      if (axis === "x") {
+        if (a.vx > 0) a.x = s.x - a.w;
+        else if (a.vx < 0) a.x = s.x + s.w;
+        a.vx = 0;
+      } else {
+        if (a.vy > 0) {
+          a.y = s.y - a.h;
+          a.vy = 0;
+          if (isPlayer) a.onGround = true;
+        } else if (a.vy < 0) {
+          a.y = s.y + s.h;
+          a.vy = 0;
+          if (isPlayer && s.reward !== undefined) this.bumpBlock(s);
+        }
+      }
+    }
+    if (axis === "y" && a.vy >= 0) {
+      for (const s of this.level.platforms) {
+        if (!s.oneWay) continue;
+        const feet = a.y + a.h;
+        if (a.x + a.w > s.x + 4 && a.x < s.x + s.w - 4 && a.prevBottom <= s.y + 8 && feet >= s.y && feet <= s.y + 18) {
+          a.y = s.y - a.h;
+          a.vy = 0;
+          if (isPlayer) {
+            a.onGround = true;
+            a.riding = s;
+            a.onIce = s.type === "ice";
+          }
+        }
+      }
+    }
+  }
+
+  landCheck(p) {
+    for (const s of this.level.platforms) {
+      if (!s.solid) continue;
+      if (Math.abs((p.y + p.h) - s.y) < 1.5 && p.x + p.w > s.x && p.x < s.x + s.w) {
+        p.onGround = true;
+        p.onIce = s.type === "ice";
+      }
+    }
+    for (const sp of this.level.springs) {
+      if (p.onGround && aabb(p, { x: sp.x, y: sp.y, w: sp.w, h: sp.h + 6 }) && sp.cool <= 0) {
+        p.vy = -1180;
+        p.onGround = false;
+        p.stretch = 1.3;
+        sp.cool = 0.3;
+        this.audio.spring();
+        this.burst(sp.x + 16, sp.y, 10, "#ffe08a", 140);
+      }
+    }
+  }
+
+  bumpBlock(b) {
+    if (b.used) { this.audio.bump(); return; }
+    b.used = true;
+    b.bump = 1;
+    this.audio.bump();
+    this.trauma = Math.min(1, this.trauma + 0.12);
+    const cx = b.x + b.w / 2, cy = b.y;
+    if (b.reward === "coin") this.gainCoin(cx, cy - 10);
+    else if (b.reward === "heart") {
+      this.lives = Math.min(5, this.lives + 1);
+      this.toastAt(cx, cy, "Серце!");
+      this.audio.power();
+    } else if (b.reward === "double") {
+      this.player.maxJumps = 2;
+      this.toastAt(cx, cy, "Подвійний стрибок!");
+      this.audio.power();
+    } else if (b.reward === "fire") {
+      this.player.fire = true;
+      this.toastAt(cx, cy, "Вогняна сила!");
+      this.audio.power();
+    } else if (b.reward === "dash") {
+      this.player.dashPower = true;
+      this.toastAt(cx, cy, "Ривок!");
+      this.audio.power();
+    } else if (b.reward === "star") {
+      this.player.star = 8;
+      this.toastAt(cx, cy, "Зоряний щит!");
+      this.audio.power();
+    }
+    this.emit("hud");
+    this.burst(cx, cy, 12, "#ffe08a", 120);
+  }
+
+  gainCoin(x, y) {
+    this.coins++;
+    this.score += 10;
+    const now = performance.now();
+    this.coinCombo = now - this.lastCoinAt < 480 ? this.coinCombo + 1 : 0;
+    this.lastCoinAt = now;
+    this.audio.coin(this.coinCombo);
+    this.toastAt(x, y, "+10");
+    this.burst(x, y, 8, "#ffe08a", 90);
+    this.emit("hud");
+  }
+
+  updateEnemies(dt) {
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.anim += dt * 8;
+      const flyer = e.type === "bat" || e.type === "wisp" || e.type === "flyer";
+      if (flyer) {
+        e.x += e.dir * e.vx * dt;
+        if (e.x < e.origin - e.range || e.x > e.origin + e.range) e.dir *= -1;
+        e.y = e.baseY + Math.sin(this.time * 2.4 + e.phase) * 26;
+      } else {
+        e.vy = Math.min(MAX_FALL, e.vy + GRAVITY * dt);
+        if (e.type === "hopper") {
+          e.hop -= dt;
+          if (e.grounded && e.hop <= 0) {
+            e.vy = -520;
+            e.hop = 0.9 + Math.random() * 0.5;
+            e.grounded = false;
+          }
+        }
+        e.x += e.dir * e.vx * dt;
+        e.y += e.vy * dt;
+        e.grounded = false;
+        for (const s of this.level.platforms) {
+          if (!aabb(e, s)) continue;
+          if (e.vy >= 0 && e.y + e.h - e.vy * dt <= s.y + 10) {
+            e.y = s.y - e.h;
+            e.vy = 0;
+            e.grounded = true;
+          }
+        }
+        if (e.x < e.origin - e.range || e.x > e.origin + e.range) e.dir *= -1;
+        if (e.y > this.level.killY) e.alive = false;
+      }
+      if (!p?.alive) continue;
+      if (!aabb(p, e)) continue;
+      if (p.star > 0 || p.dash > 0) {
+        this.killEnemy(e, "dash");
+        continue;
+      }
+      const stomp = p.vy > 80 && p.prevBottom <= e.y + 12;
+      if (stomp) {
+        this.killEnemy(e, "stomp");
+        p.vy = -560;
+        p.y = e.y - p.h;
+      } else if (p.invuln <= 0) this.hurtPlayer(e.x);
+    }
+  }
+
+  killEnemy(e, how) {
+    if (!e.alive) return;
+    e.alive = false;
+    const gained = how === "hazard" ? 0 : how === "stomp" ? 100 : 150;
+    this.score += gained;
+    if (gained) this.toastAt(e.x, e.y, "+" + gained);
+    this.shatter(e.x + e.w / 2, e.y + e.h / 2, e.type, how === "stomp" ? 1 : 1.15);
+    const near = !this.player || Math.abs((e.x + e.w / 2) - (this.player.x + this.player.w / 2)) < this.view.w * 0.7;
+    if (near) {
+      this.hitStop = 0.042;
+      this.trauma = Math.min(1.2, this.trauma + 0.55);
+      this.flash = 0.18;
+      if (how === "stomp") this.audio.stomp();
+      else this.audio.splat();
+      this.audio.crunch();
+    }
+    this.emit("hud");
+  }
+
+  updateBoss(dt) {
+    const b = this.boss;
+    const p = this.player;
+    if (!b || !b.alive || !p) return;
+    b.anim += dt * 6;
+    b.hurtFlash = Math.max(0, b.hurtFlash - dt);
+    if (!b.active && p.x > (this.level.arena?.x || 6200)) {
+      b.active = true;
+      this.emit("boss", true);
+    }
+    if (!b.active) return;
+    b.timer -= dt;
+    const floor = 560;
+    if (b.state === "idle") {
+      b.vulnerable = false;
+      b.x += b.dir * 40 * dt;
+      if (b.x < 6500 || b.x > 7600) b.dir *= -1;
+      if (b.timer <= 0) {
+        const roll = Math.random();
+        b.state = roll < 0.45 ? "slamTell" : roll < 0.75 ? "shotTell" : "chargeTell";
+        b.timer = 0.7;
+      }
+    } else if (b.state === "slamTell") {
+      if (b.timer <= 0) {
+        b.state = "slam";
+        b.timer = 0.35;
+        b.vy = -200;
+        this.trauma = Math.min(1.2, this.trauma + 0.7);
+        this.audio.crunch();
+        this.shock = { x: b.x + b.w / 2, life: 0.45 };
+      }
+    } else if (b.state === "slam") {
+      b.y = Math.min(floor - b.h, b.y + 900 * dt);
+      if (this.shock) {
+        this.shock.life -= dt;
+        const wave = (0.45 - this.shock.life) * 520;
+        if (p.alive && p.onGround && Math.abs((p.x + p.w / 2) - this.shock.x) < wave && Math.abs((p.x + p.w / 2) - this.shock.x) > wave - 36) {
+          if (p.invuln <= 0) this.hurtPlayer(b.x);
+        }
+        if (this.shock.life <= 0) this.shock = null;
+      }
+      if (b.timer <= 0) { b.state = "recover"; b.timer = 1.35; b.vulnerable = true; b.y = floor - b.h; }
+    } else if (b.state === "shotTell") {
+      if (b.timer <= 0) {
+        b.state = "recover";
+        b.timer = 1.1;
+        b.vulnerable = true;
+        for (let i = -1; i <= 1; i++) {
+          this.fireballs.push({
+            x: b.x + b.w / 2, y: b.y + 40, w: 16, h: 16,
+            vx: (p.x - b.x) * 0.7, vy: -80 + i * 70, life: 2.2, hostile: true
+          });
+        }
+        this.audio.fire();
+      }
+    } else if (b.state === "chargeTell") {
+      b.dir = p.x < b.x ? -1 : 1;
+      if (b.timer <= 0) { b.state = "charge"; b.timer = 0.7; }
+    } else if (b.state === "charge") {
+      b.x += b.dir * 420 * dt;
+      b.x = clamp(b.x, 6400, 7800);
+      if (b.timer <= 0) { b.state = "recover"; b.timer = 1.2; b.vulnerable = true; }
+    } else if (b.state === "recover") {
+      b.vulnerable = true;
+      if (b.timer <= 0) { b.state = "idle"; b.timer = 0.9; b.vulnerable = false; }
+    }
+    b.y = Math.min(b.y, floor - b.h);
+
+    if (p.alive && aabb(p, b)) {
+      const stomp = b.vulnerable && p.vy > 60 && p.prevBottom <= b.y + 18;
+      if (stomp) this.damageBoss();
+      else if (p.invuln <= 0 && p.star <= 0) this.hurtPlayer(b.x);
+    }
+    if (p.alive && p.fire) {
+      for (const f of this.fireballs) {
+        if (!f.hostile && aabb(f, b) && b.vulnerable) {
+          f.life = 0;
+          this.damageBoss();
+        }
+      }
+    }
+  }
+
+  damageBoss() {
+    const b = this.boss;
+    if (!b.vulnerable || b.hurtFlash > 0) return;
+    b.hp--;
+    b.hurtFlash = 0.4;
+    b.vulnerable = false;
+    b.state = "idle";
+    b.timer = 0.8;
+    this.player.vy = -620;
+    this.hitStop = 0.05;
+    this.trauma = 0.9;
+    this.flash = 0.25;
+    this.audio.bossHit();
+    this.paintBlood(b.x + b.w / 2, b.y + b.h, 10);
+    this.burst(b.x + b.w / 2, b.y + 30, 18, "#ff4d2e", 180);
+    this.score += 500;
+    this.toastAt(b.x, b.y, "Удар!");
+    this.emit("hud");
+    this.emit("boss", true);
+    if (b.hp <= 0) {
+      b.alive = false;
+      this.shatter(b.x + b.w / 2, b.y + b.h / 2, "boss", 2.2);
+      this.fireworks();
+      this.audio.fanfare();
+      this.mode = "win";
+      this.audio.stopMusic();
+      this.emit("win");
+    }
+  }
+
+  updateFireballs(dt) {
+    for (const f of this.fireballs) {
+      f.life -= dt;
+      f.vy += 900 * dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      for (const s of this.level.platforms) {
+        if (s.solid && aabb(f, s) && f.vy > 0) { f.vy = -220; f.y = s.y - f.h; }
+      }
+      if (f.hostile && this.player?.alive && aabb(f, this.player) && this.player.invuln <= 0) {
+        f.life = 0;
+        this.hurtPlayer(f.x);
+      }
+      if (!f.hostile) {
+        for (const e of this.enemies) {
+          if (e.alive && aabb(f, e)) { f.life = 0; this.killEnemy(e, "fire"); }
+        }
+      }
+      this.particles.push({ x: f.x + 6, y: f.y + 6, vx: 0, vy: -10, life: 0.2, max: 0.2, size: 4, color: f.hostile ? "#ff6b4a" : "#ffd56a", g: 0 });
+    }
+    this.fireballs = this.fireballs.filter((f) => f.life > 0 && f.y < 820);
+  }
+
+  updatePickups(dt) {
+    const p = this.player;
+    if (!p?.alive) return;
+    for (const c of this.level.coins) {
+      if (c.taken) continue;
+      c.bob += dt * 4;
+      if (aabb(p, { x: c.x - 10, y: c.y - 10, w: 20, h: 20 })) {
+        c.taken = true;
+        this.gainCoin(c.x, c.y);
+      }
+    }
+    for (const cp of this.level.checkpoints) {
+      if (!cp.active && p.x > cp.x && Math.abs(p.y - cp.y) < 80) {
+        cp.active = true;
+        this.checkpoint = { x: cp.x, y: cp.y };
+        this.audio.checkpoint();
+        this.toastAt(cp.x, cp.y, "Чекпоінт!");
+      }
+    }
+  }
+
+  updateHazards() {
+    const p = this.player;
+    if (!p?.alive) return;
+    for (const s of this.level.saws) {
+      if (circleRect(s.x, s.y, s.r - 2, p) && p.invuln <= 0 && p.star <= 0) this.killPlayer("saw");
+    }
+    for (const sp of this.level.spikes) {
+      if (aabb(p, sp) && p.invuln <= 0 && p.star <= 0) this.killPlayer("spike");
+    }
+    for (const lv of this.level.lava) {
+      if (aabb(p, lv)) this.killPlayer("lava");
+    }
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      for (const s of this.level.saws) {
+        if (circleRect(s.x, s.y, s.r, e)) this.killEnemy(e, "hazard");
+      }
+    }
+  }
+
+  hurtPlayer(fromX) {
+    const p = this.player;
+    if (!p?.alive || p.invuln > 0 || p.star > 0) return;
+    this.lives--;
+    this.audio.hurt();
+    this.emit("hud");
+    if (this.lives <= 0) {
+      this.killPlayer("hit");
+      return;
+    }
+    p.invuln = 1.4;
+    p.hurt = 0.3;
+    p.vx = (p.x < fromX ? -1 : 1) * 260;
+    p.vy = -320;
+    this.trauma = Math.min(1, this.trauma + 0.4);
+    this.hitStop = 0.03;
+    this.paintBlood(p.x + p.w / 2, p.y + p.h, 4);
+  }
+
+  killPlayer(reason) {
+    const p = this.player;
+    if (!p?.alive) return;
+    p.alive = false;
+    if (reason !== "fall") this.lives = Math.max(0, this.lives - (reason === "hit" ? 0 : 1));
+    else this.lives = Math.max(0, this.lives - 1);
+    this.shatter(p.x + p.w / 2, p.y + p.h / 2, "hero", 1.3);
+    this.hitStop = 0.048;
+    this.trauma = 1.05;
+    this.flash = 0.3;
+    this.audio.death();
+    this.respawnTimer = 1.15;
+    this.emit("hud");
+  }
+
+  shatter(x, y, kind, force) {
+    const palette = {
+      hero: ["#f0c2a0", "#3d7cff", "#ff6b4a", "#243656"],
+      walker: ["#7dce6a", "#3f8f3a", "#d9f5b0"],
+      hopper: ["#f0b429", "#c47b12"],
+      flyer: ["#8fd3ff", "#3d7cff"],
+      bat: ["#6d5bd0", "#2a2158"],
+      wisp: ["#9af0ff", "#5b8cff"],
+      snow: ["#e8f6ff", "#9ec4e0"],
+      imp: ["#ff7a3a", "#7a1d0c"],
+      boss: ["#ff5a2a", "#5a160c", "#ffb703"]
+    };
+    const colors = palette[kind] || palette.walker;
+    const parts = ["head", "torso", "arm", "arm", "leg", "leg"];
+    parts.forEach((part, i) => {
+      const ang = -Math.PI / 2 + (i - 2.5) * 0.45 + (Math.random() - 0.5);
+      const spd = (180 + Math.random() * 260) * force;
+      this.gibs.push({
+        x, y, part, kind,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 80,
+        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14,
+        w: part === "torso" ? 22 : 16, h: part === "head" ? 16 : 18,
+        color: colors[i % colors.length],
+        life: 4.5, trail: 0
+      });
+    });
+    for (let i = 0; i < 22 * force; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 260 * force;
+      this.particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
+        life: 0.45 + Math.random() * 0.4, max: 0.8, size: 2 + Math.random() * 4,
+        color: Math.random() > 0.25 ? "#c4122f" : "#7a0b1c", g: 900, blood: true
+      });
+    }
+    this.paintBlood(x, y + 10, 8 + Math.floor(force * 4));
+  }
+
+  paintBlood(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      this.decals.push({
+        x: x + (Math.random() - 0.5) * 46,
+        y: y + (Math.random() - 0.5) * 10,
+        rx: 5 + Math.random() * 12,
+        ry: 2 + Math.random() * 5,
+        rot: Math.random() * 3,
+        color: Math.random() > 0.4 ? "rgba(150,12,32,0.78)" : "rgba(90,8,20,0.7)"
+      });
+    }
+    if (this.decals.length > 240) this.decals.splice(0, this.decals.length - 240);
+  }
+
+  updateGibs(dt) {
+    for (const g of this.gibs) {
+      g.life -= dt;
+      g.vy += 1600 * dt;
+      g.x += g.vx * dt;
+      g.y += g.vy * dt;
+      g.rot += g.vr * dt;
+      g.trail -= dt;
+      let grounded = false;
+      for (const s of this.level.platforms) {
+        const box = { x: g.x - g.w / 2, y: g.y - g.h / 2, w: g.w, h: g.h };
+        if (!aabb(box, s)) continue;
+        if (g.vy > 0 && g.y < s.y + 10) {
+          g.y = s.y - g.h / 2;
+          g.vy *= -0.42;
+          g.vx *= 0.78;
+          g.vr *= 0.7;
+          grounded = true;
+        } else if (g.vx > 0) { g.x = s.x - g.w / 2; g.vx *= -0.35; }
+        else if (g.vx < 0) { g.x = s.x + s.w + g.w / 2; g.vx *= -0.35; }
+      }
+      if (grounded && g.trail <= 0) {
+        this.paintBlood(g.x, g.y + 4, 1);
+        g.trail = 0.08;
+      }
+      if (Math.abs(g.vy) < 30 && grounded) { g.vx *= 0.9; g.vr *= 0.9; }
+    }
+    this.gibs = this.gibs.filter((g) => g.life > 0 && g.y < 860);
+  }
+
+  updateParticles(dt) {
+    for (const p of this.particles) {
+      p.life -= dt;
+      p.vy += (p.g || 0) * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.blood) {
+        for (const s of this.level?.platforms || []) {
+          if (p.vy > 0 && p.x > s.x && p.x < s.x + s.w && p.y > s.y && p.y < s.y + 12) {
+            this.paintBlood(p.x, s.y + 2, 1);
+            p.life = 0;
+          }
+        }
+      }
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+    if (this.particles.length > 280) this.particles.splice(0, this.particles.length - 280);
+  }
+
+  burst(x, y, n, color, speed) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.3 + Math.random());
+      this.particles.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: 0.3 + Math.random() * 0.3, max: 0.6, size: 2 + Math.random() * 3,
+        color, g: 200
+      });
+    }
+  }
+
+  fireworks() {
+    for (let k = 0; k < 8; k++) {
+      const x = 6500 + Math.random() * 1200;
+      const y = 180 + Math.random() * 180;
+      const color = ["#ffe08a", "#ff6b4a", "#7af0ff", "#fff"][k % 4];
+      this.burst(x, y, 18, color, 220);
+    }
+  }
+
+  toastAt(x, y, text) {
+    this.floaters.push({ x, y, text, life: 0.8 });
+  }
+
+  updateFloaters(dt) {
+    for (const f of this.floaters) { f.life -= dt; f.y -= 28 * dt; }
+    this.floaters = this.floaters.filter((f) => f.life > 0);
+  }
+
+  updateCamera(dt) {
+    const p = this.player;
+    if (!p) return;
+    const look = p.facing * 70;
+    const tx = clamp(p.x + p.w / 2 + look - this.view.w / 2, 0, Math.max(0, this.level.width - this.view.w));
+    const ty = clamp(p.y - this.view.h * 0.55, 0, Math.max(0, this.level.height - this.view.h));
+    this.camera.x = lerp(this.camera.x, tx, 1 - Math.pow(0.0008, dt));
+    this.camera.y = lerp(this.camera.y, ty, 1 - Math.pow(0.002, dt));
+  }
+
+  checkGoal() {
+    if (this.mode !== "play" || !this.player?.alive || this.won) return;
+    if (this.boss?.alive) return;
+    const g = this.level.goal;
+    if (this.player.x + this.player.w > g.x && this.player.x < g.x + 30 && this.player.y + this.player.h > g.y) {
+      this.won = true;
+      this.score += 1000;
+      this.audio.fanfare();
+      this.audio.stopMusic();
+      if (this.levelIndex >= LEVELS.length - 1) {
+        this.mode = "win";
+        this.fireworks();
+        this.emit("win");
+      } else {
+        this.mode = "clear";
+        this.emit("clear");
+      }
+    }
+  }
+
+  shakeOffset() {
+    const s = this.trauma * this.trauma;
+    return { x: (Math.random() - 0.5) * 18 * s, y: (Math.random() - 0.5) * 14 * s };
+  }
+
+  snapshot() {
+    return {
+      mode: this.mode,
+      level: this.levelIndex + 1,
+      biome: this.level?.biome || "day",
+      lives: this.lives,
+      coins: this.coins,
+      score: this.score,
+      player: this.player ? { x: this.player.x, y: this.player.y, alive: this.player.alive, vx: this.player.vx } : null,
+      enemies: this.enemies.filter((e) => e.alive).length,
+      gibs: this.gibs.length,
+      decals: this.decals.length,
+      bossHp: this.boss?.hp ?? null
+    };
+  }
+}
