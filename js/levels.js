@@ -50,9 +50,9 @@ export const LEVELS = [
       plat(6400, 430, 150), plat(6660, 360, 140), plat(6920, 430, 130)
     ],
     blocks: [
-      block(700, 400, "coin"), block(610, 300, "heart"), block(1340, 340, "double"),
-      block(2200, 330, "fire"), block(3080, 320, "coin"), block(4780, 330, "dash"),
-      block(5680, 320, "star"), block(6500, 330, "heart")
+      block(700, 396, "coin"), block(652, 196, "heart"), block(1322, 286, "double"),
+      block(2192, 266, "fire"), block(3056, 256, "coin"), block(4772, 266, "dash"),
+      block(5652, 256, "star"), block(6456, 266, "heart")
     ],
     coins: [
       coin(180, 500), coin(220, 500), coin(260, 500), coin(460, 390), coin(650, 320),
@@ -66,11 +66,12 @@ export const LEVELS = [
     ],
     enemies: [
       enemy("walker", 520, G - 34, 140), enemy("hopper", 1200, G - 32, 90),
-      enemy("walker", 1600, G - 34, 120), enemy("hopper", 2100, G - 32, 80),
+      enemy("frog", 1680, G - 30, 70), enemy("walker", 2100, G - 34, 80),
       enemy("walker", 2900, G - 34, 160), enemy("flyer", 3300, 300, 160),
-      enemy("walker", 4000, G - 34, 100), enemy("hopper", 4700, G - 32, 110),
-      enemy("flyer", 5000, 280, 140), enemy("walker", 5500, G - 34, 140),
-      enemy("hopper", 6300, G - 32, 100), enemy("walker", 6800, G - 34, 150)
+      enemy("frog", 3480, G - 30, 60), enemy("shooter", 4180, G - 46, 90),
+      enemy("hopper", 4700, G - 32, 110), enemy("frog", 5080, G - 30, 70),
+      enemy("shooter", 5620, G - 46, 100), enemy("walker", 6300, G - 34, 100),
+      enemy("shooter", 6780, G - 46, 110), enemy("frog", 7080, G - 30, 60)
     ],
     springs: [spring(1180), spring(2500), spring(4580), spring(6080)],
     saws: [saw(1760, 500), saw(3480, 500), saw(5900, 390)],
@@ -99,26 +100,29 @@ export const LEVELS = [
       ground(4300, 420, "night"), ground(5000, 480, "night"), ground(5760, 400, "night"),
       ground(6460, 1340, "night"),
       plat(280, 440, 120, "night"), plat(500, 360, 110, "night"),
-      { x: 640, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 1.2, base: 640 } },
+      { x: 640, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 1.8, base: 640 } },
       plat(980, 420, 120, "night"), plat(1180, 340, 120, "night"),
-      { x: 1280, y: 430, w: 140, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 50, speed: 1.5, base: 430 } },
+      { x: 1280, y: 430, w: 140, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 50, speed: 2.1, base: 430 } },
       plat(1680, 400, 120, "night"), plat(1900, 320, 120, "night"),
-      { x: 1880, y: 480, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 90, speed: 1.4, base: 1880 } },
+      { x: 1880, y: 480, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 90, speed: 2.0, base: 1880 } },
+      { x: 2060, y: 500, w: 78, h: 16, type: "night", oneWay: true, crumble: true },
       plat(2360, 410, 130, "night"), plat(2580, 330, 120, "night"), plat(2680, 470, 140, "night"),
       plat(3040, 400, 120, "night"), plat(3260, 320, 120, "night"),
-      { x: 3260, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 70, speed: 1.7, base: 3260 } },
+      { x: 3260, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 70, speed: 2.3, base: 3260 } },
+      { x: 3440, y: 500, w: 78, h: 16, type: "night", oneWay: true, crumble: true },
       plat(3720, 410, 130, "night"), plat(3960, 330, 120, "night"),
-      { x: 4020, y: 455, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 55, speed: 1.4, base: 455 } },
+      { x: 4020, y: 455, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 55, speed: 2.0, base: 455 } },
       plat(4520, 400, 120, "night"), plat(4740, 320, 120, "night"), plat(4840, 460, 150, "night"),
       plat(5200, 410, 130, "night"), plat(5460, 330, 120, "night"),
-      { x: 5480, y: 470, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 1.3, base: 5480 } },
+      { x: 5480, y: 470, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 2.0, base: 5480 } },
+      { x: 5680, y: 500, w: 78, h: 16, type: "night", oneWay: true, crumble: true },
       plat(5960, 400, 120, "night"), plat(6180, 320, 120, "night"), plat(6280, 460, 160, "night"),
       plat(6680, 420, 140, "night"), plat(6840, 450, 110, "night"), plat(6960, 340, 130, "night"), plat(7220, 420, 120, "night")
     ],
     blocks: [
-      block(320, 340, "coin"), block(1040, 320, "double"), block(1740, 300, "fire"),
-      block(2420, 310, "dash"), block(3780, 310, "star"), block(4560, 300, "heart"),
-      block(6020, 300, "fire"), block(7020, 300, "coin")
+      block(322, 276, "coin"), block(1022, 256, "double"), block(1722, 236, "fire"),
+      block(2406, 246, "dash"), block(3766, 246, "star"), block(4562, 236, "heart"),
+      block(6002, 236, "fire"), block(7006, 176, "coin")
     ],
     coins: [
       coin(160, 500), coin(200, 500), coin(320, 400), coin(530, 320), coin(700, 430),
@@ -132,13 +136,21 @@ export const LEVELS = [
       coin(6220, 280), coin(6600, 500), coin(6720, 380), coin(7000, 300), coin(7260, 380)
     ],
     enemies: [
-      enemy("bat", 400, 340, 150), enemy("walker", 980, G - 34, 80),
-      enemy("wisp", 1400, 300, 120), enemy("bat", 1800, 280, 140),
-      enemy("hopper", 2300, G - 32, 90), enemy("bat", 2700, 300, 150),
-      enemy("wisp", 3200, 270, 130), enemy("walker", 3700, G - 34, 100),
-      enemy("bat", 4200, 290, 160), enemy("hopper", 4700, G - 32, 80),
-      enemy("wisp", 5300, 280, 140), enemy("bat", 5900, 300, 150),
-      enemy("walker", 6700, G - 34, 120), enemy("bat", 7100, 320, 140)
+      enemy("bat", 400, 340, 150), enemy("frog", 980, G - 30, 60),
+      enemy("shooter", 1040, G - 46, 70), enemy("wisp", 1400, 300, 120),
+      enemy("frog", 1760, G - 30, 70), enemy("bat", 1800, 280, 140),
+      enemy("hopper", 2300, G - 32, 90), enemy("shooter", 2480, G - 46, 80),
+      enemy("bat", 2700, 300, 150), enemy("frog", 3080, G - 30, 60),
+      enemy("wisp", 3200, 270, 130), enemy("shooter", 3680, G - 46, 90),
+      enemy("hopper", 3900, G - 32, 80), enemy("bat", 4200, 290, 160),
+      enemy("frog", 4560, G - 30, 70), enemy("shooter", 5120, G - 46, 70),
+      enemy("hopper", 5200, G - 32, 80), enemy("wisp", 5300, 280, 140),
+      enemy("shooter", 5680, G - 46, 90), enemy("frog", 5900, G - 30, 60),
+      enemy("bat", 6100, 300, 150), enemy("walker", 6700, G - 34, 120),
+      enemy("shooter", 7040, G - 46, 100), enemy("frog", 7280, G - 30, 60)
+    ],
+    meteorZones: [
+      { x: 1500, w: 280 }, { x: 2860, w: 300 }, { x: 5000, w: 320 }, { x: 6460, w: 360 }
     ],
     springs: [spring(1100), spring(2700), spring(4900), spring(6360)],
     saws: [saw(1460, 500), saw(2500, 360), saw(4200, 500), saw(6320, 500)],
@@ -183,9 +195,9 @@ export const LEVELS = [
       plat(6600, 420, 140, "ice"), plat(6760, 450, 110, "ice"), plat(6880, 340, 130, "ice"), plat(7140, 420, 130, "ice")
     ],
     blocks: [
-      block(340, 340, "heart"), block(1060, 320, "double"), block(1740, 320, "fire"),
-      block(2460, 320, "dash"), block(3840, 320, "star"), block(4560, 310, "heart"),
-      block(5920, 310, "fire"), block(6940, 300, "coin")
+      block(346, 276, "heart"), block(1046, 256, "double"), block(1726, 256, "fire"),
+      block(2452, 256, "dash"), block(3832, 256, "star"), block(4546, 246, "heart"),
+      block(5912, 246, "fire"), block(6926, 176, "coin")
     ],
     coins: [
       coin(170, 500), coin(210, 500), coin(340, 400), coin(550, 320), coin(760, 460),
@@ -200,11 +212,14 @@ export const LEVELS = [
     ],
     enemies: [
       enemy("snow", 480, G - 34, 120), enemy("hopper", 1100, G - 32, 90),
-      enemy("snow", 1700, G - 34, 110), enemy("flyer", 2100, 300, 120),
+      enemy("shooter", 1280, G - 46, 80), enemy("snow", 1700, G - 34, 110),
+      enemy("flyer", 2100, 300, 120), enemy("shooter", 2360, G - 46, 90),
       enemy("snow", 2500, G - 34, 130), enemy("hopper", 3200, G - 32, 80),
-      enemy("snow", 3800, G - 34, 120), enemy("flyer", 4200, 290, 140),
+      enemy("shooter", 3480, G - 46, 80), enemy("snow", 3800, G - 34, 120),
+      enemy("flyer", 4200, 290, 140), enemy("shooter", 4480, G - 46, 90),
       enemy("hopper", 4700, G - 32, 90), enemy("snow", 5300, G - 34, 120),
-      enemy("flyer", 5800, 280, 130), enemy("snow", 6600, G - 34, 140),
+      enemy("shooter", 5520, G - 46, 80), enemy("flyer", 5800, 280, 130),
+      enemy("snow", 6600, G - 34, 140), enemy("shooter", 6920, G - 46, 100),
       enemy("hopper", 7100, G - 32, 100)
     ],
     springs: [spring(980), spring(2780), spring(4900), spring(6280)],
@@ -220,6 +235,10 @@ export const LEVELS = [
       { x: 3960, y: 165, hang: 165 }, { x: 4660, y: 155, hang: 155 },
       { x: 5360, y: 170, hang: 170 }, { x: 6040, y: 160, hang: 160 },
       { x: 6760, y: 175, hang: 175 }
+    ],
+    gusts: [
+      { x: 1540, w: 480, force: 70 }, { x: 3580, w: 540, force: -80 },
+      { x: 5660, w: 520, force: 90 }
     ],
     boss: null,
     decor: "winter"
@@ -241,17 +260,20 @@ export const LEVELS = [
       ground(5520, 400, "stone"), ground(6200, 2000, "stone"),
       plat(260, 430, 120, "stone"), plat(470, 350, 110, "stone"),
       { x: 620, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 70, speed: 1.4, base: 620 } },
+      { x: 640, y: 500, w: 86, h: 16, type: "stone", oneWay: true, crumble: true },
       plat(960, 410, 120, "stone"), plat(1160, 330, 110, "stone"),
       { x: 1180, y: 455, w: 150, h: 18, type: "move", oneWay: true, swing: true, move: { axis: "x", amp: 60, speed: 1.6, base: 1180 } },
       plat(1540, 400, 120, "stone"), plat(1740, 320, 110, "stone"),
       { x: 1720, y: 470, w: 150, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 50, speed: 1.5, base: 470 } },
       plat(2140, 410, 120, "stone"), plat(2340, 330, 110, "stone"),
       { x: 2320, y: 455, w: 150, h: 18, type: "move", oneWay: true, swing: true, move: { axis: "x", amp: 70, speed: 1.3, base: 2320 } },
+      { x: 2340, y: 500, w: 86, h: 16, type: "stone", oneWay: true, crumble: true },
       plat(2720, 400, 120, "stone"), plat(2920, 320, 110, "stone"), plat(2940, 490, 150, "stone"),
       plat(3300, 410, 130, "stone"), plat(3520, 330, 120, "stone"),
       { x: 3500, y: 470, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "x", amp: 80, speed: 1.5, base: 3500 } },
       plat(3920, 400, 120, "stone"), plat(4120, 320, 110, "stone"),
       { x: 4080, y: 450, w: 150, h: 18, type: "move", oneWay: true, swing: true, move: { axis: "x", amp: 65, speed: 1.7, base: 4080 } },
+      { x: 4100, y: 500, w: 86, h: 16, type: "stone", oneWay: true, crumble: true },
       plat(4500, 410, 120, "stone"), plat(4720, 330, 110, "stone"), plat(4760, 490, 150, "stone"),
       plat(5100, 400, 120, "stone"), plat(5320, 320, 110, "stone"),
       { x: 5260, y: 460, w: 160, h: 18, type: "move", oneWay: true, move: { axis: "y", amp: 46, speed: 1.4, base: 460 } },
@@ -260,9 +282,9 @@ export const LEVELS = [
       plat(7000, 430, 200, "stone"), plat(7220, 470, 110, "stone"), plat(7360, 360, 180, "stone")
     ],
     blocks: [
-      block(300, 330, "fire"), block(1000, 310, "heart"), block(1600, 300, "dash"),
-      block(2200, 310, "star"), block(3360, 310, "fire"), block(3960, 300, "heart"),
-      block(4560, 310, "double"), block(5780, 310, "star")
+      block(302, 266, "fire"), block(1002, 246, "heart"), block(1582, 236, "dash"),
+      block(2182, 246, "star"), block(3346, 246, "fire"), block(3962, 236, "heart"),
+      block(4542, 246, "double"), block(5766, 246, "star")
     ],
     coins: [
       coin(160, 500), coin(200, 500), coin(300, 390), coin(500, 310), coin(680, 430),
@@ -279,11 +301,14 @@ export const LEVELS = [
     ],
     enemies: [
       enemy("imp", 420, G - 34, 90), enemy("hopper", 980, G - 32, 70),
-      enemy("imp", 1540, G - 34, 80), enemy("flyer", 1900, 290, 120),
+      enemy("shooter", 1120, G - 46, 70), enemy("imp", 1540, G - 34, 80),
+      enemy("flyer", 1900, 290, 120), enemy("shooter", 2080, G - 46, 70),
       enemy("imp", 2300, G - 34, 80), enemy("hopper", 2800, G - 32, 70),
-      enemy("imp", 3300, G - 34, 90), enemy("flyer", 3700, 280, 130),
+      enemy("shooter", 3180, G - 46, 80), enemy("imp", 3300, G - 34, 90),
+      enemy("flyer", 3700, 280, 130), enemy("shooter", 3920, G - 46, 70),
       enemy("imp", 4100, G - 34, 80), enemy("hopper", 4700, G - 32, 70),
-      enemy("imp", 5200, G - 34, 80), enemy("flyer", 5600, 290, 120),
+      enemy("shooter", 5080, G - 46, 80), enemy("imp", 5200, G - 34, 80),
+      enemy("flyer", 5600, 290, 120), enemy("shooter", 5840, G - 46, 80),
       enemy("imp", 5900, G - 34, 90)
     ],
     springs: [spring(900), spring(2480), spring(3660), spring(4860), spring(6080)],
@@ -291,7 +316,10 @@ export const LEVELS = [
     spikes: [spikes(700, G - 18, 70), spikes(1260, G - 18, 70), spikes(1820, G - 18, 70), spikes(3000, G - 18, 70), spikes(4200, G - 18, 70), spikes(5400, G - 18, 70)],
     checkpoints: [check(2000), check(4400), check(6000)],
     weapons: [gun("pistol", 150), gun("rifle", 2000), gun("pistol", 3600), gun("rifle", 5400)],
-    ammo: [ammo(600), ammo(1300), ammo(2400), ammo(3400), ammo(4500), ammo(5600), ammo(6400)],
+    ammo: [
+      ammo(600), ammo(1300), ammo(2400), ammo(3400), ammo(4500), ammo(5600),
+      ammo(6400), ammo(6680), ammo(7140), ammo(7520)
+    ],
     lava: [
       { x: 620, y: 700, w: 200, h: 120 }, { x: 1180, y: 700, w: 200, h: 120 },
       { x: 1720, y: 700, w: 220, h: 120 }, { x: 2320, y: 700, w: 220, h: 120 },
@@ -300,7 +328,14 @@ export const LEVELS = [
       { x: 5260, y: 700, w: 260, h: 120 }, { x: 5920, y: 700, w: 280, h: 120 }
     ],
     icicles: [],
-    boss: { x: 7000, y: 390, w: 128, h: 150, hp: 5, maxHp: 5 },
+    geysers: [
+      { x: 700 }, { x: 1260 }, { x: 1810 }, { x: 2410 }, { x: 2960 },
+      { x: 3600 }, { x: 4180 }, { x: 4780 }, { x: 5360 }, { x: 6040 }
+    ],
+    meteorZones: [
+      { x: 1940, w: 280, fire: true }, { x: 3740, w: 280, fire: true }, { x: 5520, w: 300, fire: true }
+    ],
+    boss: { x: 7000, y: 390, w: 128, h: 150, hp: 10, maxHp: 10 },
     arena: { x: 6280, w: 1800 },
     decor: "lava"
   }

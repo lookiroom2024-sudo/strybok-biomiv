@@ -7,6 +7,7 @@ const TAP_JUMP = -960;
 const DOUBLE_V = -920;
 const MAX_FALL = 1200;
 const MOVE = 310;
+export const MAX_JUMP_H = (JUMP_V * JUMP_V) / (2 * GRAVITY);
 const WEAPONS = {
   pistol: { name: "Пістолет", magSize: 12, reserve: 60, cooldown: 0.2, reload: 1.0, speed: 820, kick: 52 },
   rifle: { name: "Автомат", magSize: 30, reserve: 150, cooldown: 0.085, reload: 1.4, speed: 940, kick: 26 }
@@ -40,10 +41,14 @@ export class Game {
     this.particles = [];
     this.gibs = [];
     this.decals = [];
+    this.fx = [];
     this.floaters = [];
     this.fireballs = [];
     this.bullets = [];
     this.shells = [];
+    this.shots = [];
+    this.meteors = [];
+    this.warnings = [];
     this.loadout = { weapon: null, mag: 0, reserve: 0, magSize: 0 };
     this.player = null;
     this.enemies = [];
@@ -76,10 +81,14 @@ export class Game {
     this.particles = [];
     this.gibs = [];
     this.decals = [];
+    this.fx = [];
     this.floaters = [];
     this.fireballs = [];
     this.bullets = [];
     this.shells = [];
+    this.shots = [];
+    this.meteors = [];
+    this.warnings = [];
     this.respawnTimer = 0;
     this.won = false;
     if (!keepScore) {
@@ -131,13 +140,21 @@ export class Game {
 
   makeEnemy(e, i) {
     const flyer = e.type === "bat" || e.type === "wisp" || e.type === "flyer";
+    const shooter = e.type === "shooter";
+    const frog = e.type === "frog";
+    const late = this.levelIndex >= 2;
     return {
       id: i, type: e.type, x: e.x, y: e.y, origin: e.origin, range: e.range,
-      w: flyer ? 40 : 36, h: flyer ? 28 : 34,
-      vx: flyer ? 50 : 46, vy: 0, dir: 1,
+      w: flyer ? 40 : shooter ? 30 : frog ? 38 : 36,
+      h: flyer ? 28 : shooter ? 46 : frog ? 30 : 34,
+      vx: flyer ? 50 : shooter ? 28 : frog ? 22 : 46, vy: 0, dir: 1,
       prevX: e.x, prevY: e.y,
       baseY: e.y, phase: Math.random() * 6, hop: 0,
-      alive: true, grounded: !flyer, anim: Math.random() * 6
+      alive: true, grounded: !flyer, anim: Math.random() * 6,
+      hp: shooter ? (late ? 3 : 2) : frog ? 2 : 1,
+      maxHp: shooter ? (late ? 3 : 2) : frog ? 2 : 1,
+      aim: 0, cool: 0.8 + (i % 5) * 0.18, hurt: 0,
+      shotCd: late ? 1.45 : 2.1
     };
   }
 
@@ -214,6 +231,8 @@ export class Game {
     this.updatePlatforms(dt);
     this.updateIcicles(dt);
     this.updateSaws(dt);
+    this.updateSkyHazards(dt);
+    this.updateGeysers(dt);
 
     if (this.respawnTimer > 0) {
       this.respawnTimer -= dt;
@@ -227,7 +246,7 @@ export class Game {
           this.emit("over");
         } else {
           this.spawnPlayer();
-          this.gibs = this.gibs.filter((g) => g.life > 1.5);
+          this.fx = this.fx.filter((bit) => bit.life > 0.05);
         }
       }
       this.updateCamera(dt);
@@ -239,6 +258,7 @@ export class Game {
     this.updateBoss(dt);
     this.updateFireballs(dt);
     this.updateBullets(dt);
+    this.updateShots(dt);
     this.updateShells(dt);
     this.updatePickups(dt);
     this.updateHazards();
@@ -252,7 +272,24 @@ export class Game {
   updatePlatforms(dt) {
     for (const p of this.level.platforms) {
       p.dx = 0; p.dy = 0;
-      if (!p.move) continue;
+      if (p.crumble) {
+        if (p.gone) {
+          p.respawn = (p.respawn || 0) - dt;
+          p.drop = (p.drop || 0) + 420 * dt;
+          if (p.respawn <= 0) { p.gone = false; p.shake = 0; p.drop = 0; }
+          continue;
+        }
+        if (p.shake > 0) {
+          p.shake -= dt;
+          if (p.shake <= 0) {
+            p.gone = true;
+            p.respawn = 3;
+            p.drop = 0;
+            this.audio.crumble();
+          }
+        }
+      }
+      if (!p.move || p.gone) continue;
       const prevX = p.x, prevY = p.y;
       const wave = Math.sin(this.time * p.move.speed);
       if (p.move.axis === "x") p.x = p.move.base + wave * p.move.amp;
@@ -274,15 +311,25 @@ export class Game {
       if (ic.fallen) {
         ic.vy = (ic.vy || 0) + 1800 * dt;
         ic.y += ic.vy * dt;
-        if (p?.alive && circleRect(ic.x, ic.y, 10, p)) this.killPlayer("icicle");
-        if (ic.y > 760) ic.gone = true;
+        if (p?.alive && p.invuln <= 0 && p.star <= 0 && circleRect(ic.x, ic.y, 10, p)) this.hurtPlayer(ic.x);
+        let hitFloor = ic.y > 760;
+        for (const s of this.level.platforms) {
+          if (s.gone) continue;
+          if (ic.x > s.x && ic.x < s.x + s.w && ic.y > s.y && ic.y < s.y + 16) hitFloor = true;
+        }
+        if (hitFloor) {
+          ic.gone = true;
+          this.audio.iceCrack();
+          this.burst(ic.x, ic.y, 10, "#e8f7ff", 120);
+        }
         continue;
       }
       ic.shake = 0;
-      if (p?.alive && Math.abs(p.x + p.w / 2 - ic.x) < 36 && p.y > ic.hang) {
+      if (p?.alive && Math.abs(p.x + p.w / 2 - ic.x) < 42 && p.y > ic.hang) {
+        if (!ic.warn) this.audio.iceCrack();
         ic.warn = (ic.warn || 0) + dt;
         ic.shake = 1;
-        if (ic.warn > 0.45) {
+        if (ic.warn > 0.6) {
           ic.fallen = true;
           ic.y = ic.hang;
           ic.vy = 40;
@@ -313,10 +360,15 @@ export class Game {
     if (p.dash <= 0) {
       const target = axis * max;
       const rate = axis
-        ? (p.onGround ? (ice ? 7 : 18) : 11)
-        : (p.onGround ? (ice ? 2.4 : 20) : 5);
+        ? (p.onGround ? (ice ? 8.5 : 18) : 11)
+        : (p.onGround ? (ice ? 3.2 : 20) : 5);
       p.vx = lerp(p.vx, target, 1 - Math.exp(-rate * dt));
-      if (!axis && Math.abs(p.vx) < 8) p.vx = 0;
+      if (!axis && Math.abs(p.vx) < (ice ? 3 : 8)) p.vx = 0;
+    }
+    if (p.onGround && this.level.gusts) {
+      for (const g of this.level.gusts) {
+        if (p.x > g.x && p.x < g.x + g.w) p.vx += g.force * dt;
+      }
     }
 
     const grounded = p.onGround || p.coyote > 0;
@@ -337,8 +389,10 @@ export class Game {
 
     p.vy = Math.min(MAX_FALL, p.vy + GRAVITY * dt);
     p.prevBottom = p.y + p.h;
+    p.prevVy = p.vy;
     p.riding = null;
     this.moveActor(p, dt, true);
+    this.headBumpBlocks(p);
 
     if (p.riding) {
       p.x += p.riding.dx || 0;
@@ -505,7 +559,7 @@ export class Game {
 
   solids() {
     const list = [];
-    for (const p of this.level.platforms) if (p.solid) list.push(p);
+    for (const p of this.level.platforms) if (p.solid && !p.gone) list.push(p);
     for (const b of this.level.blocks) list.push(b);
     return list;
   }
@@ -531,7 +585,7 @@ export class Game {
     }
     if (axis === "y" && a.vy >= 0) {
       for (const s of this.level.platforms) {
-        if (!s.oneWay) continue;
+        if (!s.oneWay || s.gone) continue;
         const feet = a.y + a.h;
         const crossed = a.prevBottom <= s.y + 10 && feet >= s.y - 2;
         const overlap = a.x + a.w > s.x + 1 && a.x < s.x + s.w - 1;
@@ -553,13 +607,14 @@ export class Game {
     const stands = [...this.level.platforms, ...this.level.blocks];
     for (const s of stands) {
       const overlap = p.x + p.w > s.x + 1 && p.x < s.x + s.w - 1;
-      if (!overlap) continue;
+      if (!overlap || s.gone) continue;
       if (Math.abs(feet - s.y) <= 3.5 && p.vy >= -20) {
         p.y = s.y - p.h;
         if (p.vy > 0) p.vy = 0;
         p.onGround = true;
         p.onIce = s.type === "ice";
         if (s.oneWay || s.move) p.riding = s;
+        if (s.crumble && !s.gone && !(s.shake > 0)) s.shake = 0.6;
       }
     }
     for (const sp of this.level.springs) {
@@ -571,6 +626,27 @@ export class Game {
         this.audio.spring();
         this.burst(sp.x + 16, sp.y, 10, "#ffe08a", 140);
       }
+    }
+  }
+
+  headBumpBlocks(p) {
+    if (!(p.vy < 0 || p.prevVy < 0)) return;
+    const forgive = 8;
+    for (const b of this.level.blocks) {
+      const bottom = b.y + b.h - (b.bump || 0) * 10;
+      const left = Math.min(p.x, p.prevX ?? p.x);
+      const right = Math.max(p.x + p.w, (p.prevX ?? p.x) + p.w);
+      const overlap = right > b.x - forgive && left < b.x + b.w + forgive;
+      if (!overlap) continue;
+      const prevHead = p.prevY ?? p.y;
+      const crossed = prevHead >= bottom - 4 && p.y <= bottom + 10;
+      const touching = p.y <= bottom + 6 && p.y + 16 >= bottom;
+      if (!crossed && !touching) continue;
+      if (p.y > bottom + 8) continue;
+      this.bumpBlock(b);
+      if (p.y < bottom) p.y = bottom;
+      if (p.vy < 0) p.vy = 40;
+      p.prevVy = 0;
     }
   }
 
@@ -643,7 +719,7 @@ export class Game {
         e.y += e.vy * dt;
         e.grounded = false;
         for (const s of this.level.platforms) {
-          if (!aabb(e, s)) continue;
+          if (s.gone || !aabb(e, s)) continue;
           if (e.vy >= 0 && e.y + e.h - e.vy * dt <= s.y + 10) {
             e.y = s.y - e.h;
             e.vy = 0;
@@ -653,6 +729,8 @@ export class Game {
         if (e.x < e.origin - e.range || e.x > e.origin + e.range) e.dir *= -1;
         if (e.y > this.level.killY) e.alive = false;
       }
+      e.hurt = Math.max(0, (e.hurt || 0) - dt);
+      if (e.alive && (e.type === "shooter" || e.type === "frog")) this.updateRangedEnemy(e, dt);
       if (!p?.alive) continue;
       if (!aabb(p, e)) continue;
       if (p.star > 0 || p.dash > 0) {
@@ -668,9 +746,66 @@ export class Game {
     }
   }
 
+  updateRangedEnemy(e, dt) {
+    const p = this.player;
+    e.cool = Math.max(0, (e.cool || 0) - dt);
+    if (!p?.alive) { e.aim = 0; return; }
+    const dx = (p.x + p.w / 2) - (e.x + e.w / 2);
+    const dist = Math.abs(dx);
+    const onScreen = e.x + e.w > this.camera.x - 30 && e.x < this.camera.x + this.view.w + 30;
+    const frog = e.type === "frog";
+    const minR = frog ? 70 : 120;
+    const maxR = frog ? 360 : 440;
+    if (!onScreen || dist < minR || dist > maxR) {
+      e.aim = 0;
+      return;
+    }
+    e.dir = dx < 0 ? -1 : 1;
+    if (e.aim > 0) {
+      e.aim -= dt;
+      if (e.aim <= 0) this.fireEnemyShot(e);
+      return;
+    }
+    if (e.cool <= 0) {
+      e.aim = frog ? 0.5 : 0.62;
+      e.cool = e.shotCd || 2.1;
+      this.audio.charge();
+    }
+  }
+
+  fireEnemyShot(e) {
+    const frog = e.type === "frog";
+    const x = e.x + e.w / 2 + e.dir * (frog ? 16 : 22);
+    const y = e.y + (frog ? 12 : 16);
+    this.shots.push({
+      x, y, r: frog ? 7 : 4,
+      vx: e.dir * (frog ? 190 : 250),
+      vy: frog ? -150 : 0,
+      g: frog ? 520 : 0,
+      life: 2.4,
+      kind: frog ? "slime" : "bullet"
+    });
+    if (frog) this.audio.spit(); else this.audio.enemyShot();
+  }
+
+  damageEnemy(e, amount, how) {
+    if (!e.alive) return;
+    if ((e.maxHp || 1) <= 1 || how === "stomp" || how === "dash" || how === "hazard") {
+      this.killEnemy(e, how);
+      return;
+    }
+    e.hp -= amount;
+    e.hurt = 0.12;
+    this.audio.splat();
+    if (e.hp <= 0) this.killEnemy(e, how);
+  }
+
   killEnemy(e, how) {
     if (!e.alive) return;
     e.alive = false;
+    if ((e.type === "shooter" || e.type === "frog") && Math.random() < 0.4) {
+      this.level.ammo.push({ x: e.x + e.w / 2, y: e.y, taken: false, bob: 0 });
+    }
     const gained = how === "hazard" ? 0 : how === "stomp" ? 100 : 150;
     this.score += gained;
     if (gained) this.toastAt(e.x, e.y, "+" + gained);
@@ -769,9 +904,12 @@ export class Game {
       }
     }
     for (const shot of this.bullets) {
-      if (shot.life > 0 && aabb(shot, b) && b.vulnerable) {
+      if (shot.life > 0 && aabb(shot, b)) {
         shot.life = 0;
+        const was = b.vulnerable;
+        b.vulnerable = true;
         this.damageBoss();
+        if (b.alive) b.vulnerable = was;
       }
     }
   }
@@ -789,8 +927,8 @@ export class Game {
     this.trauma = 0.9;
     this.flash = 0.25;
     this.audio.bossHit();
-    this.paintBlood(b.x + b.w / 2, b.y + b.h, 10);
-    this.burst(b.x + b.w / 2, b.y + 30, 18, "#ff4d2e", 180);
+    this.burst(b.x + b.w / 2, b.y + 30, 8, "#ffb703", 140);
+    this.burst(b.x + b.w / 2, b.y + 30, 5, "#fff1b0", 90);
     this.score += 500;
     this.toastAt(b.x, b.y, "Удар!");
     this.emit("hud");
@@ -843,11 +981,91 @@ export class Game {
       for (const e of this.enemies) {
         if (e.alive && aabb(box, e)) {
           b.life = 0;
-          this.killEnemy(e, "shot");
+          this.damageEnemy(e, 1, "shot");
         }
       }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0 && b.x > -40 && b.x < (this.level?.width || 8000) + 40);
+  }
+
+  updateShots(dt) {
+    const p = this.player;
+    for (const s of this.shots) {
+      s.life -= dt;
+      s.vy += (s.g || 0) * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const box = { x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 };
+      for (const solid of this.solids()) {
+        if (aabb(box, solid)) s.life = 0;
+      }
+      if (p?.alive && aabb(box, p) && p.invuln <= 0 && p.star <= 0) {
+        s.life = 0;
+        this.hurtPlayer(s.x);
+      }
+    }
+    this.shots = this.shots.filter((s) => s.life > 0 && s.y < 860 && s.x > -40);
+  }
+
+  updateSkyHazards(dt) {
+    const zones = this.level.meteorZones || [];
+    const p = this.player;
+    for (const z of zones) {
+      z.cool = (z.cool ?? 1.2) - dt;
+      if (z.cool > 0 || !p?.alive) continue;
+      const near = p.x + p.w > z.x - 80 && p.x < z.x + z.w + 80;
+      if (!near) continue;
+      z.cool = z.fire ? 1.7 : 2.1;
+      const x = z.x + 30 + Math.random() * Math.max(20, z.w - 60);
+      this.warnings.push({ x, life: 0.75, fire: !!z.fire });
+    }
+    for (const w of this.warnings) {
+      w.life -= dt;
+      if (w.life <= 0 && !w.spawned) {
+        w.spawned = true;
+        this.meteors.push({
+          x: w.x, y: this.camera.y - 20, vy: 40, r: w.fire ? 9 : 11,
+          fire: w.fire, life: 3
+        });
+        this.audio.meteor();
+      }
+    }
+    this.warnings = this.warnings.filter((w) => w.life > -0.05);
+    for (const m of this.meteors) {
+      m.life -= dt;
+      m.vy += 980 * dt;
+      m.y += m.vy * dt;
+      if (p?.alive && circleRect(m.x, m.y, m.r, p) && p.invuln <= 0 && p.star <= 0) {
+        m.life = 0;
+        this.hurtPlayer(m.x);
+      }
+      for (const s of this.level.platforms) {
+        if (s.gone) continue;
+        if (m.x > s.x && m.x < s.x + s.w && m.y > s.y && m.y < s.y + 14) {
+          m.life = 0;
+          this.burst(m.x, s.y, 8, m.fire ? "#ff8a3a" : "#d7c4ff", 110);
+        }
+      }
+    }
+    this.meteors = this.meteors.filter((m) => m.life > 0 && m.y < 840);
+  }
+
+  updateGeysers(dt) {
+    for (const g of this.level.geysers || []) {
+      g.t = (g.t || Math.random()) + dt;
+      const cycle = 2.6;
+      const phase = g.t % cycle;
+      g.bubble = phase < 0.7;
+      if (phase >= 0.7 && !g.fired) {
+        g.fired = true;
+        this.fireballs.push({
+          x: g.x, y: 690, w: 16, h: 16,
+          vx: (Math.random() - 0.5) * 40, vy: -620, life: 1.6, hostile: true
+        });
+        this.audio.fire();
+      }
+      if (phase < 0.2) g.fired = false;
+    }
   }
 
   updateShells(dt) {
@@ -881,10 +1099,20 @@ export class Game {
       }
     }
     for (const crate of this.level.ammo || []) {
-      if (crate.taken) continue;
+      if (crate.taken) {
+        if (crate.respawn) {
+          crate.timer = (crate.timer || 0) - dt;
+          if (crate.timer <= 0) crate.taken = false;
+        }
+        continue;
+      }
       crate.bob += dt * 3;
       if (aabb(p, { x: crate.x - 14, y: crate.y - 14, w: 28, h: 28 })) {
         crate.taken = true;
+        if (this.level.arena && crate.x >= this.level.arena.x) {
+          crate.respawn = true;
+          crate.timer = 4.5;
+        }
         this.addAmmo();
       }
     }
@@ -942,7 +1170,7 @@ export class Game {
     p.vy = -320;
     this.trauma = Math.min(1, this.trauma + 0.4);
     this.hitStop = 0.03;
-    this.paintBlood(p.x + p.w / 2, p.y + p.h, 4);
+    this.burst(p.x + p.w / 2, p.y + 16, 6, "#ffe08a", 90);
   }
 
   killPlayer(reason) {
@@ -960,87 +1188,65 @@ export class Game {
     this.emit("hud");
   }
 
-  shatter(x, y, kind, force) {
-    const palette = {
-      hero: ["#f0c2a0", "#3d7cff", "#ff6b4a", "#243656"],
-      walker: ["#7dce6a", "#3f8f3a", "#d9f5b0"],
-      hopper: ["#f0b429", "#c47b12"],
-      flyer: ["#8fd3ff", "#3d7cff"],
-      bat: ["#6d5bd0", "#2a2158"],
-      wisp: ["#9af0ff", "#5b8cff"],
-      snow: ["#e8f6ff", "#9ec4e0"],
-      imp: ["#ff7a3a", "#7a1d0c"],
-      boss: ["#ff5a2a", "#5a160c", "#ffb703"]
-    };
-    const colors = palette[kind] || palette.walker;
-    const parts = ["head", "torso", "arm", "arm", "leg", "leg"];
-    parts.forEach((part, i) => {
-      const ang = -Math.PI / 2 + (i - 2.5) * 0.45 + (Math.random() - 0.5);
-      const spd = (180 + Math.random() * 260) * force;
-      this.gibs.push({
-        x, y, part, kind,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 80,
-        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14,
-        w: part === "torso" ? 22 : 16, h: part === "head" ? 16 : 18,
-        color: colors[i % colors.length],
-        life: 4.5, trail: 0
-      });
-    });
-    for (let i = 0; i < 22 * force; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 40 + Math.random() * 260 * force;
-      this.particles.push({
-        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
-        life: 0.45 + Math.random() * 0.4, max: 0.8, size: 2 + Math.random() * 4,
-        color: Math.random() > 0.25 ? "#c4122f" : "#7a0b1c", g: 900, blood: true
-      });
-    }
-    this.paintBlood(x, y + 10, 8 + Math.floor(force * 4));
+  impactColors(kind) {
+    if (kind === "frog") return ["#b6ff4a", "#2fbf62", "#eaffc8"];
+    if (kind === "snow") return ["#f4feff", "#9fe7ff", "#ffffff"];
+    if (kind === "shooter") return ["#ffe08a", "#fff6c8", "#f0b429"];
+    if (kind === "imp" || kind === "boss") return ["#ffb703", "#ff8a3a", "#fff1b0"];
+    if (kind === "hero") return ["#7ec8ff", "#ffe08a", "#ffffff"];
+    if (kind === "bat" || kind === "wisp") return ["#c9b6ff", "#8fd3ff", "#ffffff"];
+    if (kind === "hopper") return ["#ffe08a", "#f0b429", "#fff6c8"];
+    if (kind === "flyer") return ["#d7f1ff", "#7ec8ff", "#ffffff"];
+    return ["#d9f7b8", "#7dce6a", "#ffffff"];
   }
 
-  paintBlood(x, y, n) {
-    for (let i = 0; i < n; i++) {
-      this.decals.push({
-        x: x + (Math.random() - 0.5) * 46,
-        y: y + (Math.random() - 0.5) * 10,
-        rx: 5 + Math.random() * 12,
-        ry: 2 + Math.random() * 5,
-        rot: Math.random() * 3,
-        color: Math.random() > 0.4 ? "rgba(150,12,32,0.78)" : "rgba(90,8,20,0.7)"
+  shatter(x, y, kind, force) {
+    const colors = this.impactColors(kind);
+    const puff = kind === "snow" ? "shard" : kind === "frog" ? "drop" : "spark";
+    this.fx.push({ kind: "puff", x, y, life: 0.36, max: 0.36, r: 16, color: colors[0] });
+    const stars = Math.max(3, Math.round(2.4 * force));
+    for (let i = 0; i < stars; i++) {
+      const ang = -Math.PI / 2 + (i - (stars - 1) / 2) * 0.72;
+      this.fx.push({
+        kind: "star", x, y,
+        vx: Math.cos(ang) * (70 + Math.random() * 50),
+        vy: Math.sin(ang) * (70 + Math.random() * 50) - 40,
+        rot: Math.random() * 3, vr: (Math.random() - 0.5) * 8,
+        life: 0.46, max: 0.46, size: 9 + Math.random() * 3,
+        color: colors[i % colors.length]
       });
     }
-    if (this.decals.length > 240) this.decals.splice(0, this.decals.length - 240);
+    const bits = Math.max(5, Math.round(5 * force));
+    for (let i = 0; i < bits; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 70 + Math.random() * 110;
+      this.fx.push({
+        kind: puff, x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 50,
+        rot: Math.random() * 3, vr: (Math.random() - 0.5) * 10,
+        life: 0.4, max: 0.4, size: 6 + Math.random() * 3,
+        color: colors[i % colors.length]
+      });
+    }
+    this.burst(x, y, Math.max(5, Math.round(5 * force)), colors[0], 110);
   }
 
   updateGibs(dt) {
-    for (const g of this.gibs) {
-      g.life -= dt;
-      g.vy += 1600 * dt;
-      g.x += g.vx * dt;
-      g.y += g.vy * dt;
-      g.rot += g.vr * dt;
-      g.trail -= dt;
-      let grounded = false;
-      for (const s of this.level.platforms) {
-        const box = { x: g.x - g.w / 2, y: g.y - g.h / 2, w: g.w, h: g.h };
-        if (!aabb(box, s)) continue;
-        if (g.vy > 0 && g.y < s.y + 10) {
-          g.y = s.y - g.h / 2;
-          g.vy *= -0.42;
-          g.vx *= 0.78;
-          g.vr *= 0.7;
-          grounded = true;
-        } else if (g.vx > 0) { g.x = s.x - g.w / 2; g.vx *= -0.35; }
-        else if (g.vx < 0) { g.x = s.x + s.w + g.w / 2; g.vx *= -0.35; }
+    for (const bit of this.fx) {
+      bit.life -= dt;
+      if (bit.kind === "puff") {
+        bit.r += 78 * dt;
+        continue;
       }
-      if (grounded && g.trail <= 0) {
-        this.paintBlood(g.x, g.y + 4, 1);
-        g.trail = 0.08;
-      }
-      if (Math.abs(g.vy) < 30 && grounded) { g.vx *= 0.9; g.vr *= 0.9; }
+      bit.vy += 420 * dt;
+      bit.x += bit.vx * dt;
+      bit.y += bit.vy * dt;
+      bit.rot += bit.vr * dt;
     }
-    this.gibs = this.gibs.filter((g) => g.life > 0 && g.y < 860);
+    this.fx = this.fx.filter((bit) => bit.life > 0);
+    this.gibs = [];
+    this.decals = [];
   }
 
   updateParticles(dt) {
@@ -1049,14 +1255,6 @@ export class Game {
       p.vy += (p.g || 0) * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.blood) {
-        for (const s of this.level?.platforms || []) {
-          if (p.vy > 0 && p.x > s.x && p.x < s.x + s.w && p.y > s.y && p.y < s.y + 12) {
-            this.paintBlood(p.x, s.y + 2, 1);
-            p.life = 0;
-          }
-        }
-      }
     }
     this.particles = this.particles.filter((p) => p.life > 0);
     if (this.particles.length > 280) this.particles.splice(0, this.particles.length - 280);
@@ -1142,8 +1340,9 @@ export class Game {
         reloadT: this.player.reloadT
       } : null,
       enemies: this.enemies.filter((e) => e.alive).length,
-      gibs: this.gibs.length,
-      decals: this.decals.length,
+      gibs: 0,
+      decals: 0,
+      fx: this.fx.length,
       bullets: this.bullets.length,
       shells: this.shells.length,
       bossHp: this.boss?.hp ?? null

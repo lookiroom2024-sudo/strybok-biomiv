@@ -1,4 +1,4 @@
-const CACHE = "strybok-biomiv-v6";
+const CACHE = "strybok-biomiv-v8";
 const ASSETS = [
   "./",
   "./index.html",

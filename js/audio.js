@@ -143,23 +143,20 @@ export class GameAudio {
   }
 
   splat() {
-    this.noise(0.18, 0.46, 90);
-    this.tone(78, 0.22, "sawtooth", 0.28, 32);
-    this.tone(190, 0.1, "square", 0.14, 60);
+    this.tone(520, 0.08, "triangle", 0.16, 880);
+    this.tone(240, 0.1, "square", 0.12, 120);
+    this.noise(0.06, 0.12, 1400);
   }
 
   crunch() {
-    this.noise(0.12, 0.4, 700);
-    this.tone(62, 0.16, "square", 0.26, 28);
-    this.tone(140, 0.08, "sawtooth", 0.12, 50, 0.03);
+    this.tone(360, 0.07, "square", 0.12, 180);
+    this.noise(0.05, 0.1, 900);
   }
 
   death() {
-    this.splat();
-    this.crunch();
-    this.tone(220, 0.28, "sawtooth", 0.22, 70, 0.04);
-    this.tone(110, 0.5, "square", 0.2, 36, 0.12);
-    this.tone(55, 0.62, "triangle", 0.16, 28, 0.2);
+    this.tone(420, 0.12, "triangle", 0.16, 180);
+    this.tone(220, 0.22, "square", 0.14, 90, 0.06);
+    this.tone(140, 0.28, "sine", 0.12, 70, 0.12);
   }
 
   power() {
@@ -243,6 +240,34 @@ export class GameAudio {
   }
 
   saw() { this.noise(0.05, 0.06, 1800); }
+
+  charge() {
+    this.tone(640, 0.08, "square", 0.08, 980);
+  }
+
+  enemyShot() {
+    this.noise(0.04, 0.22, 900);
+    this.tone(240, 0.06, "square", 0.16, 90);
+  }
+
+  spit() {
+    this.tone(180, 0.08, "sine", 0.14, 90);
+    this.noise(0.05, 0.1, 400);
+  }
+
+  iceCrack() {
+    this.noise(0.07, 0.2, 2200);
+    this.tone(880, 0.05, "triangle", 0.08, 420);
+  }
+
+  crumble() {
+    this.noise(0.12, 0.22, 240);
+    this.tone(90, 0.1, "square", 0.12, 40);
+  }
+
+  meteor() {
+    this.tone(420, 0.1, "sawtooth", 0.1, 140);
+  }
 
   startMusic(biome) {
     this.biome = biome || "day";
